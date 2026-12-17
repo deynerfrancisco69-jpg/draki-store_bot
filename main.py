@@ -67,7 +67,7 @@ def main_menu(uid):
     ]
     if uid == ADMIN_ID:
         kb.append([InlineKeyboardButton(t["admin"], callback_data="admin")])
-    kb.append([InlineKeyboardButton("📲 WhatsApp", url=wa_link("Hola Draki Store")), InlineKeyboardButton("📢 Canal", url=channel_link())])
+    # YA NO HAY WHATSAPP/CANAL AQUI - SOLO EN SOPORTE
     return InlineKeyboardMarkup(kb)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -97,13 +97,14 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user_curr[uid] = data.split("_")[1]
         await q.edit_message_text(t["welcome"], reply_markup=main_menu(uid), parse_mode="Markdown")
     elif data == "wallet":
-        await q.edit_message_text(f"💰 *{t['wallet']}*\n\nSaldo: *{fmt_price(uid,0)}*\nUSD: $0.00\n\nRecarga por WhatsApp para agregar saldo.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📲 Recargar", url=wa_link("Hola quiero recargar saldo"))],[InlineKeyboardButton("📢 Canal", url=channel_link())]]+back), parse_mode="Markdown")
+        await q.edit_message_text(f"💰 *{t['wallet']}*\n\nSaldo: *{fmt_price(uid,0)}*\nUSD: $0.00", reply_markup=InlineKeyboardMarkup(back), parse_mode="Markdown")
     elif data == "history":
-        await q.edit_message_text(f"🧾 *{t['history']}*\n\nAun no tienes compras.\nCuando compres algo, aqui va a salir.", reply_markup=InlineKeyboardMarkup(back), parse_mode="Markdown")
+        await q.edit_message_text(f"🧾 *{t['history']}*\n\nAun no tienes compras.", reply_markup=InlineKeyboardMarkup(back), parse_mode="Markdown")
     elif data == "support":
-        await q.edit_message_text(f"🆘 *{t['support']}*\n\n¿Necesitas ayuda?\nEscribinos por WhatsApp y te atendemos.\n\n📲 WhatsApp: +{SETTINGS.get('whatsapp')}\n📢 Canal: Unete para ofertas y novedades.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📲 WhatsApp Soporte", url=wa_link("Hola necesito ayuda"))],[InlineKeyboardButton("📢 Canal de WhatsApp", url=channel_link())]]+back), parse_mode="Markdown")
+        # SOLO AQUI SALEN WHATSAPP Y CANAL
+        await q.edit_message_text(f"🆘 *{t['support']}*\n\n¿Necesitas ayuda?\nEscribinos por WhatsApp y te atendemos.\n\n📲 WhatsApp: +{SETTINGS.get('whatsapp')}\n📢 Canal: Unete para ofertas y novedades.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📲 WhatsApp", url=wa_link("Hola necesito ayuda"))],[InlineKeyboardButton("📢 Canal de WhatsApp", url=channel_link())]]+back), parse_mode="Markdown")
     elif data == "about":
-        await q.edit_message_text(f"👥 *Sobre Nosotros - Draki Store* 🔥\n\nTienda digital de confianza.\nRecargas, Streaming y mas.\nEntrega rapida y soporte 24/7.\n\n📲 WhatsApp: +{SETTINGS.get('whatsapp')}\n📢 Canal: Unete para no perderte ofertas.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📲 WhatsApp", url=wa_link("Hola Draki Store"))],[InlineKeyboardButton("📢 Canal de WhatsApp", url=channel_link())]]+back), parse_mode="Markdown")
+        await q.edit_message_text("👥 *Sobre Nosotros - Draki Store* 🔥\n\nTienda digital de confianza.\nRecargas, Streaming y mas.\nEntrega rapida y soporte 24/7.", reply_markup=InlineKeyboardMarkup(back), parse_mode="Markdown")
     elif data == "profile":
         u = q.from_user
         await q.edit_message_text(f"👤 *{t['profile']}*\n\nNombre: {u.first_name}\nUsername: @{u.username or 'sin username'}\nID: {uid}\nIdioma: {get_lang(uid).upper()}\nMoneda: {get_curr(uid)}", reply_markup=InlineKeyboardMarkup(back), parse_mode="Markdown")
@@ -121,8 +122,8 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _, rest = data.split("_",1); cat, name = rest.split("|",1)
         p = next((x for x in DATA.get(cat,[]) if x["name"]==name), None)
         if not p: return
-        txt = f"🛍️ *{p['name']}*\n📁 {cat}\n📝 {p.get('desc','')}\n\n💵 {t['price']}: *{fmt_price(uid,p['price'])}*\nUSD: ${p['price']:.2f}"
-        kb = [[InlineKeyboardButton(t["buy"], url=wa_link(f"Hola quiero comprar {p['name']}"))],[InlineKeyboardButton("📢 Canal", url=channel_link())],[InlineKeyboardButton(t["back"], callback_data=f"cat_{cat}")]]
+        txt = f"🛍️ *{p['name']}*\n📁 {cat}\n📝 {p.get('desc','')}\n\n💵 {t['price']}: *{fmt_price(uid,p['price'])}*\nUSD: ${p['price']:.2f}\n\nPara comprar, anda a Soporte y escribinos por WhatsApp."
+        kb = [[InlineKeyboardButton(t["back"], callback_data=f"cat_{cat}")]]
         await q.edit_message_text(txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
     elif data == "admin":
         if uid != ADMIN_ID:
@@ -142,7 +143,7 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         cat=data[7:]; DATA.pop(cat,None); save_data(); await q.edit_message_text(f"✅ Categoria {cat} eliminada.", reply_markup=main_menu(uid))
     elif data == "a_addprod":
         if uid!=ADMIN_ID: return
-        user_state[uid]="wait_prod"; await q.edit_message_text("✍️ Escribi asi:\nCategoria | Producto | Precio USD | Descripcion\n\nEjemplo:\nFree Fire | 500 Diamantes | 10 | Recarga rapida")
+        user_state[uid]="wait_prod"; await q.edit_message_text("✍️ Escribi asi:\nCategoria | Producto | Precio USD | Descripcion")
     elif data == "a_delprod":
         if uid!=ADMIN_ID: return
         user_state[uid]="wait_delprod"; await q.edit_message_text("✍️ Escribi asi:\nCategoria | Producto")
