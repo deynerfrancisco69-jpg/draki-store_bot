@@ -1,326 +1,194 @@
-import os, json, logging
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
+import os, json, threading
 from flask import Flask
-import threading
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
 
 TOKEN = os.environ.get("TOKEN")
 ADMIN_ID = 8034693788
-BINANCE_ID = "1218754647"
-CLABE = "646180401630780123"
 
-logging.basicConfig(level=logging.INFO)
+# --- TASAS TUYAS (1 USD = X) ---
+RATES = {"USD":1.0,"MXN":19.1552,"CRC":447.3777,"BRL":5.949,"ARS":1568.1257,"CLP":1022.9363,"COP":3507.072,"PEN":3.4241,"EUR":0.9117}
+SYMBOLS = {"USD":"$","MXN":"$","CRC":"₡","BRL":"R$","ARS":"$","CLP":"$","COP":"$","PEN":"S/","EUR":"€"}
+FLAGS = {"USD":"🇺🇸","MXN":"🇲🇽","CRC":"🇨🇷","BRL":"🇧🇷","ARS":"🇦🇷","CLP":"🇨🇱","COP":"🇨🇴","PEN":"🇵🇪","EUR":"🇪🇺"}
 
-# --- Archivos de guardado ---
-def load(file, default):
+# --- DATOS DE PRUEBA ---
+DATA_FILE = "data.json"
+def load_data():
+    if os.path.exists(DATA_FILE):
+        try:
+            with open(DATA_FILE) as f: return json.load(f)
+        except: pass
+    return {
+        "Free Fire": [{"name":"100 Diamantes","price":2.5,"desc":"Recarga rapida Free Fire"},{"name":"310 Diamantes","price":7.0,"desc":"Recarga rapida Free Fire"}],
+        "Streaming": [{"name":"Netflix 1 Mes","price":4.0,"desc":"Cuenta completa 4K"},{"name":"Disney+ 1 Mes","price":3.5,"desc":"Cuenta completa"}],
+        "Recargas": [{"name":"Recarga $5","price":5.0,"desc":"Recarga general"}]
+    }
+DATA = load_data()
+def save_data():
     try:
-        with open(file, "r") as f:
-            return json.load(f)
-    except:
-        return default
+        with open(DATA_FILE,"w") as f: json.dump(DATA,f)
+    except: pass
 
-def save(file, data):
-    with open(file, "w") as f:
-        json.dump(data, f, indent=2)
+TEXTS = {
+    "es": {"welcome":"👋 Bienvenido a *Draki Store* 🔥\nElige una opcion:","products":"🛍️ Categorias:","cats":"Elige una categoria:","back":"⬅️ Volver","admin":"⚙️ Admin","lang":"🌐 Idioma","curr":"💱 Moneda","buy":"📲 Comprar por WhatsApp","admin_title":"⚙️ Panel Admin\nSolo vos podes ver esto.","addcat":"➕ Agregar Categoria","delcat":"🗑️ Eliminar Categoria","addprod":"➕ Agregar Producto","delprod":"🗑️ Eliminar Producto","rate":"💱 Cambiar Tasas","choose_lang":"🌐 Elige tu idioma / Choose your language / Escolha seu idioma:","choose_curr":"💱 Elige tu moneda:","price":"Precio"},
+    "en": {"welcome":"👋 Welcome to *Draki Store* 🔥\nChoose an option:","products":"🛍️ Categories:","cats":"Choose a category:","back":"⬅️ Back","admin":"⚙️ Admin","lang":"🌐 Language","curr":"💱 Currency","buy":"📲 Buy on WhatsApp","admin_title":"⚙️ Admin Panel\nOnly you can see this.","addcat":"➕ Add Category","delcat":"🗑️ Delete Category","addprod":"➕ Add Product","delprod":"🗑️ Delete Product","rate":"💱 Change Rates","choose_lang":"🌐 Choose your language:","choose_curr":"💱 Choose your currency:","price":"Price"},
+    "pt": {"welcome":"👋 Bem-vindo a *Draki Store* 🔥\nEscolha uma opcao:","products":"🛍️ Categorias:","cats":"Escolha uma categoria:","back":"⬅️ Voltar","admin":"⚙️ Admin","lang":"🌐 Idioma","curr":"💱 Moeda","buy":"📲 Comprar no WhatsApp","admin_title":"⚙️ Painel Admin\nSo voce pode ver isso.","addcat":"➕ Adicionar Categoria","delcat":"🗑️ Excluir Categoria","addprod":"➕ Adicionar Produto","delprod":"🗑️ Excluir Produto","rate":"💱 Alterar Taxas","choose_lang":"🌐 Escolha seu idioma:","choose_curr":"💱 Escolha sua moeda:","price":"Preco"}
+}
 
-def get_users():
-    return load("users.json", {})
-def get_products():
-    prods = load("products.json", [])
-    if not prods:
-        prods = [
-            {"id": 1, "name": "Producto 1", "price": 10, "desc": "Completa aquí la descripción del producto 1."},
-            {"id": 2, "name": "Producto 2", "price": 15, "desc": "Completa aquí la descripción del producto 2."},
-            {"id": 3, "name": "Producto 3", "price": 20, "desc": "Completa aquí la descripción del producto 3."},
-            {"id": 4, "name": "Producto 4", "price": 5, "desc": "Completa aquí la descripción del producto 4."},
-        ]
-        save("products.json", prods)
-    return prods
+user_lang = {}
+user_curr = {}
+user_state = {}
 
-def main_menu():
+def get_lang(uid): return user_lang.get(uid,"es")
+def get_curr(uid): return user_curr.get(uid,"USD")
+def fmt_price(uid, usd):
+    cur = get_curr(uid); rate = RATES.get(cur,1)
+    val = usd * rate
+    return f"{SYMBOLS.get(cur,'$')}{val:,.2f} {cur}"
+
+def main_menu(uid):
+    t = TEXTS[get_lang(uid)]
     kb = [
-        [InlineKeyboardButton("📦 Productos", callback_data="productos")],
-        [InlineKeyboardButton("💰 Cartera", callback_data="cartera")],
-        [InlineKeyboardButton("📜 Historial", callback_data="historial")],
-        [InlineKeyboardButton("🆘 Soporte", callback_data="soporte")],
-        [InlineKeyboardButton("👥 Sobre nosotros", callback_data="about")],
-        [InlineKeyboardButton("👤 Perfil", callback_data="perfil")],
+        [InlineKeyboardButton("🛍️ Productos / Products / Produtos", callback_data="cats")],
+        [InlineKeyboardButton(f"{t['lang']}", callback_data="langs"), InlineKeyboardButton(f"{t['curr']} ({get_curr(uid)})", callback_data="currs")],
     ]
+    if uid == ADMIN_ID:
+        kb.append([InlineKeyboardButton(t['admin'], callback_data="admin")])
+    kb.append([InlineKeyboardButton("📲 WhatsApp", url="https://wa.me/50600000000"), InlineKeyboardButton("📢 Canal", url="https://wa.me/50600000000")])
     return InlineKeyboardMarkup(kb)
 
-def back_menu():
-    return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Volver al menú", callback_data="menu")]])
-
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    users = get_users()
-    uid = str(user.id)
-    if uid not in users:
-        users[uid] = {"first_name": user.first_name or "", "username": user.username or "", "balance": 0, "history": []}
-        save("users.json", users)
-    await update.message.reply_text(f"👋 ¡Bienvenido a DrakiStore 🤖 {user.first_name}!", reply_markup=main_menu())
+    uid = update.effective_user.id
+    kb = [[InlineKeyboardButton("🇪🇸 Español", callback_data="lang_es"), InlineKeyboardButton("🇺🇸 English", callback_data="lang_en"), InlineKeyboardButton("🇧🇷 Português", callback_data="lang_pt")]]
+    await update.message.reply_text(TEXTS["es"]["choose_lang"], reply_markup=InlineKeyboardMarkup(kb))
 
-async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query
-    await q.answer()
-    data = q.data
-    user = q.from_user
-    users = get_users()
-    uid = str(user.id)
-    if uid not in users:
-        users[uid] = {"first_name": user.first_name or "", "username": user.username or "", "balance": 0, "history": []}
-        save("users.json", users)
-    balance = users[uid]["balance"]
-
-    if data == "menu":
-        await q.edit_message_text("Elige una opción:", reply_markup=main_menu())
-    elif data == "productos":
-        prods = get_products()
+async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query; await q.answer(); uid = q.from_user.id; data = q.data; t = TEXTS[get_lang(uid)]
+    if data.startswith("lang_"):
+        user_lang[uid] = data.split("_")[1]
+        t = TEXTS[get_lang(uid)]
+        await q.edit_message_text(t["welcome"], reply_markup=main_menu(uid), parse_mode="Markdown")
+    elif data == "menu":
+        await q.edit_message_text(t["welcome"], reply_markup=main_menu(uid), parse_mode="Markdown")
+    elif data == "langs":
+        kb = [[InlineKeyboardButton("🇪🇸 Español", callback_data="lang_es"), InlineKeyboardButton("🇺🇸 English", callback_data="lang_en"), InlineKeyboardButton("🇧🇷 Português", callback_data="lang_pt")],[InlineKeyboardButton(t["back"], callback_data="menu")]]
+        await q.edit_message_text(t["choose_lang"], reply_markup=InlineKeyboardMarkup(kb))
+    elif data == "currs":
         kb = []
-        for p in prods:
-            kb.append([InlineKeyboardButton(f"{p['name']} - {p['price']} USD", callback_data=f"prod_{p['id']}")])
-        kb.append([InlineKeyboardButton("⬅️ Volver al menú", callback_data="menu")])
-        await q.edit_message_text("📦 Productos:", reply_markup=InlineKeyboardMarkup(kb))
+        row=[]
+        for c in RATES:
+            row.append(InlineKeyboardButton(f"{FLAGS.get(c,'')} {c}", callback_data=f"curr_{c}"))
+            if len(row)==3: kb.append(row); row=[]
+        if row: kb.append(row)
+        kb.append([InlineKeyboardButton(t["back"], callback_data="menu")])
+        await q.edit_message_text(t["choose_curr"], reply_markup=InlineKeyboardMarkup(kb))
+    elif data.startswith("curr_"):
+        user_curr[uid] = data.split("_")[1]
+        await q.edit_message_text(t["welcome"], reply_markup=main_menu(uid), parse_mode="Markdown")
+    elif data == "cats":
+        kb=[]
+        for cat in DATA:
+            kb.append([InlineKeyboardButton(f"📁 {cat}", callback_data=f"cat_{cat}")])
+        kb.append([InlineKeyboardButton(t["back"], callback_data="menu")])
+        await q.edit_message_text(t["cats"], reply_markup=InlineKeyboardMarkup(kb))
+    elif data.startswith("cat_"):
+        cat = data[4:]
+        kb=[]
+        for p in DATA.get(cat,[]):
+            kb.append([InlineKeyboardButton(f"{p['name']} - {fmt_price(uid,p['price'])}", callback_data=f"prod_{cat}|{p['name']}")])
+        kb.append([InlineKeyboardButton(t["back"], callback_data="cats")])
+        await q.edit_message_text(f"📁 *{cat}*\n{t['products']}", reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
     elif data.startswith("prod_"):
-        pid = int(data.split("_")[1])
-        prods = get_products()
-        p = next((x for x in prods if x["id"] == pid), None)
-        if not p:
-            await q.edit_message_text("Producto no encontrado.", reply_markup=back_menu())
-            return
-        kb = [[InlineKeyboardButton("🛒 Comprar con saldo", callback_data=f"buy_{pid}")],
-              [InlineKeyboardButton("⬅️ Volver", callback_data="productos")]]
-        await q.edit_message_text(f"{p['name']}\nPrecio: {p['price']} USD\n\n{p['desc']}", reply_markup=InlineKeyboardMarkup(kb))
-    elif data.startswith("buy_"):
-        pid = int(data.split("_")[1])
-        prods = get_products()
-        p = next((x for x in prods if x["id"] == pid), None)
-        if balance < p["price"]:
-            await q.edit_message_text("❌ No tienes saldo suficiente. Ve a Cartera > Solicitar recarga.", reply_markup=back_menu())
-            return
-        users[uid]["balance"] -= p["price"]
-        users[uid]["history"].append(f"Compró {p['name']} -{p['price']} USD")
-        save("users.json", users)
-        await context.bot.send_message(ADMIN_ID, f"🛒 Nueva compra: {user.first_name} (@{user.username}) compró {p['name']} por {p['price']} USD")
-        await q.edit_message_text(f"✅ Compraste {p['name']} por {p['price']} USD. Saldo restante: {users[uid]['balance']} USD. Un admin te contactará.", reply_markup=back_menu())
-    elif data == "cartera":
-        kb = [[InlineKeyboardButton("💳 Solicitar recarga", callback_data="recarga_metodo")],
-              [InlineKeyboardButton("⬅️ Volver al menú", callback_data="menu")]]
-        await q.edit_message_text(f"💰 Cartera\nTu saldo es: {balance} USD.", reply_markup=InlineKeyboardMarkup(kb))
-    elif data == "recarga_metodo":
-        kb = [[InlineKeyboardButton("🟡 Binance - USDT", callback_data="rec_binance")],
-              [InlineKeyboardButton("🏦 Transferencia MXN", callback_data="rec_mxn")],
-              [InlineKeyboardButton("⬅️ Volver", callback_data="cartera")]]
-        await q.edit_message_text("¿Cómo quieres recargar?", reply_markup=InlineKeyboardMarkup(kb))
-    elif data == "rec_binance":
-        kb = [[InlineKeyboardButton("Ya pagué, enviar comprobante", callback_data="rec_amount_Binance")],
-              [InlineKeyboardButton("⬅️ Volver", callback_data="recarga_metodo")]]
-        await q.edit_message_text(f"🟡 Binance - USDT\nBinance ID: {BINANCE_ID}\nMoneda: USDT\nConcepto / Referencia: MP\nManda el pago y luego manda comprobante.", reply_markup=InlineKeyboardMarkup(kb))
-    elif data == "rec_mxn":
-        kb = [[InlineKeyboardButton("Ya pagué, enviar comprobante", callback_data="rec_amount_MXN")],
-              [InlineKeyboardButton("⬅️ Volver", callback_data="recarga_metodo")]]
-        await q.edit_message_text(f"🏦 Transferencia MXN\nClave: {CLABE}\nTitular: Neyda Mercado Ramirez\nEntidad: OpenBank / STP\nConcepto / Referencia: MP", reply_markup=InlineKeyboardMarkup(kb))
-    elif data.startswith("rec_amount_"):
-        context.user_data["rec_method"] = data.replace("rec_amount_", "")
-        context.user_data["waiting"] = "rec_amount"
-        await q.edit_message_text("¿Cuánto recargaste en USD? Escribe solo el número, ejemplo: 10", reply_markup=back_menu())
-    elif data == "historial":
-        h = users[uid]["history"]
-        txt = "📜 Historial:\n" + ("\n".join(h) if h else "Aún no tienes movimientos.")
-        await q.edit_message_text(txt, reply_markup=back_menu())
-    elif data == "soporte":
-        context.user_data["waiting"] = "soporte"
-        await q.edit_message_text("🆘 Escríbenos tu mensaje y te ayudaremos.", reply_markup=back_menu())
-    elif data == "about":
-        await q.edit_message_text("👥 Sobre nosotros - Somos DrakiStore, estamos aquí para ayudarte.", reply_markup=back_menu())
-    elif data == "perfil":
-        kb = [[InlineKeyboardButton("🔐 Panel Admin", callback_data="admin_check")],
-              [InlineKeyboardButton("⬅️ Volver al menú", callback_data="menu")]]
-        await q.edit_message_text(f"👤 Perfil\nNombre: {user.first_name}\nUsuario: @{user.username}\nTu ID es: {user.id}", reply_markup=InlineKeyboardMarkup(kb))
-    elif data == "admin_check":
-        if user.id != ADMIN_ID:
-            await q.edit_message_text("❌ No tienes permiso.", reply_markup=back_menu())
-            return
-        kb = [[InlineKeyboardButton("👥 Ver usuarios", callback_data="admin_users")],
-              [InlineKeyboardButton("➕ Agregar producto", callback_data="admin_add_prod")],
-              [InlineKeyboardButton("✏️ Editar / Eliminar producto", callback_data="admin_edit_list")],
-              [InlineKeyboardButton("💰 Poner saldo", callback_data="admin_saldo_list")],
-              [InlineKeyboardButton("⬅️ Volver", callback_data="menu")]]
-        await q.edit_message_text("🔐 Panel Admin", reply_markup=InlineKeyboardMarkup(kb))
-    elif data == "admin_users":
-        if user.id != ADMIN_ID:
-            return
-        txt = "👥 Usuarios registrados:\n\n"
-        for uid2, u in users.items():
-            txt += f"@{u['username'] or 'sin user'} | ID: {uid2} | Saldo: {u['balance']} USD\n"
-        if len(users) == 0:
-            txt = "Aún no hay usuarios."
-        await q.edit_message_text(txt, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Volver", callback_data="admin_check")]]))
-    elif data == "admin_saldo_list":
-        if user.id != ADMIN_ID:
-            return
-        kb = []
-        for uid2, u in list(users.items())[:8]:
-            kb.append([InlineKeyboardButton(f"@{u['username'] or uid2} - {u['balance']} USD", callback_data=f"saldo_user_{uid2}")])
-        kb.append([InlineKeyboardButton("⬅️ Volver", callback_data="admin_check")])
-        await q.edit_message_text("Elige un usuario para ponerle saldo:", reply_markup=InlineKeyboardMarkup(kb))
-    elif data.startswith("saldo_user_"):
-        context.user_data["saldo_target"] = data.replace("saldo_user_", "")
-        context.user_data["waiting"] = "saldo_monto"
-        await q.edit_message_text("¿Cuánto saldo le quieres poner? Escribe solo el número, ejemplo: 20")
-    elif data == "admin_add_prod":
-        context.user_data["waiting"] = "prod_name"
-        await q.edit_message_text("Escribe el nombre del nuevo producto:")
-    elif data == "admin_edit_list":
-        prods = get_products()
-        kb = []
-        for p in prods:
-            kb.append([InlineKeyboardButton(f"✏️ {p['name']}", callback_data=f"edit_prod_{p['id']}")])
-        kb.append([InlineKeyboardButton("⬅️ Volver", callback_data="admin_check")])
-        await q.edit_message_text("Elige un producto para editar o eliminar:", reply_markup=InlineKeyboardMarkup(kb))
-    elif data.startswith("edit_prod_"):
-        pid = int(data.split("_")[2])
-        context.user_data["edit_pid"] = pid
-        kb = [[InlineKeyboardButton("✏️ Cambiar descripción", callback_data="edit_desc")],
-              [InlineKeyboardButton("💲 Cambiar precio", callback_data="edit_price")],
-              [InlineKeyboardButton("🗑️ Eliminar producto", callback_data="delete_prod")],
-              [InlineKeyboardButton("⬅️ Volver", callback_data="admin_edit_list")]]
-        await q.edit_message_text("¿Qué quieres cambiar?", reply_markup=InlineKeyboardMarkup(kb))
-    elif data == "edit_desc":
-        context.user_data["waiting"] = "edit_desc"
-        await q.edit_message_text("Escribe la nueva descripción:")
-    elif data == "edit_price":
-        context.user_data["waiting"] = "edit_price"
-        await q.edit_message_text("Escribe el nuevo precio, solo número:")
-    elif data == "delete_prod":
-        pid = context.user_data.get("edit_pid")
-        prods = [p for p in get_products() if p["id"] != pid]
-        save("products.json", prods)
-        await q.edit_message_text("🗑️ Producto eliminado.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Volver", callback_data="admin_check")]]))
-    elif data.startswith("approve_") or data.startswith("reject_"):
-        # approve_<user_id>_<amount>
-        parts = data.split("_")
-        action = parts[0]
-        target = parts[1]
-        amount = int(parts[2])
-        users = get_users()
-        if target in users:
-            if action == "approve":
-                users[target]["balance"] += amount
-                users[target]["history"].append(f"Recarga +{amount} USD")
-                save("users.json", users)
-                await context.bot.send_message(int(target), f"✅ Saldo acreditado +{amount} USD. Tu saldo actual es: {users[target]['balance']} USD.")
-                await q.edit_message_text(f"✅ Aprobado. Le pusiste +{amount} USD a {target}.")
-            else:
-                await context.bot.send_message(int(target), "❌ Tu recarga fue rechazada. Contacta a soporte.")
-                await q.edit_message_text("❌ Recarga rechazada.")
-        else:
-            await q.edit_message_text("Usuario no encontrado.")
+        _, rest = data.split("_",1); cat, name = rest.split("|",1)
+        p = next((x for x in DATA.get(cat,[]) if x["name"]==name), None)
+        if not p: return
+        txt = f"🛍️ *{p['name']}*\n📁 {cat}\n📝 {p.get('desc','')}\n\n💵 {t['price']}: *{fmt_price(uid,p['price'])}*\nUSD: ${p['price']:.2f}"
+        kb = [[InlineKeyboardButton(t["buy"], url="https://wa.me/50600000000?text="+f"Hola quiero comprar {p['name']}")],[InlineKeyboardButton(t["back"], callback_data=f"cat_{cat}")]]
+        await q.edit_message_text(txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+    elif data == "admin":
+        if uid != ADMIN_ID:
+            await q.edit_message_text("⛔ No tienes acceso.", reply_markup=main_menu(uid)); return
+        kb = [[InlineKeyboardButton(t["addcat"], callback_data="a_addcat")],[InlineKeyboardButton(t["delcat"], callback_data="a_delcat")],[InlineKeyboardButton(t["addprod"], callback_data="a_addprod")],[InlineKeyboardButton(t["delprod"], callback_data="a_delprod")],[InlineKeyboardButton(t["rate"], callback_data="a_rate")],[InlineKeyboardButton(t["back"], callback_data="menu")]]
+        await q.edit_message_text(t["admin_title"]+"\n\nComandos rapidos:\n/addcat Nombre\n/delcat Nombre\n/addprod Categoria | Producto | PrecioUSD | Descripcion\n/delprod Categoria | Producto\n/setrate MXN 20\n\nTasas actuales:\n"+ "\n".join([f"{k}: {v}" for k,v in RATES.items()]), reply_markup=InlineKeyboardMarkup(kb))
+    elif data == "a_addcat":
+        if uid!=ADMIN_ID: return
+        user_state[uid]="wait_cat"; await q.edit_message_text("✍️ Escribi el nombre de la nueva categoria:")
+    elif data == "a_delcat":
+        if uid!=ADMIN_ID: return
+        kb=[[InlineKeyboardButton(f"🗑️ {c}", callback_data=f"delcat_{c}")] for c in DATA]
+        kb.append([InlineKeyboardButton(t["back"], callback_data="admin")])
+        await q.edit_message_text("Elige categoria a eliminar:", reply_markup=InlineKeyboardMarkup(kb))
+    elif data.startswith("delcat_"):
+        cat=data[7:]; DATA.pop(cat,None); save_data(); await q.edit_message_text(f"✅ Categoria {cat} eliminada.", reply_markup=main_menu(uid))
+    elif data == "a_addprod":
+        if uid!=ADMIN_ID: return
+        user_state[uid]="wait_prod"; await q.edit_message_text("✍️ Escribi asi:\nCategoria | Producto | Precio USD | Descripcion\n\nEjemplo:\nFree Fire | 500 Diamantes | 10 | Recarga rapida")
+    elif data == "a_delprod":
+        if uid!=ADMIN_ID: return
+        user_state[uid]="wait_delprod"; await q.edit_message_text("✍️ Escribi asi:\nCategoria | Producto\n\nEjemplo:\nFree Fire | 100 Diamantes")
+    elif data == "a_rate":
+        if uid!=ADMIN_ID: return
+        user_state[uid]="wait_rate"; await q.edit_message_text("✍️ Escribi asi:\nMONEDA NUEVO_VALOR\n\nEjemplo:\nMXN 20\n\nMonedas: "+ ", ".join(RATES.keys()))
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    text = update.message.text or ""
-    waiting = context.user_data.get("waiting")
-    users = get_users()
-    uid = str(user.id)
-    if uid not in users:
-        users[uid] = {"first_name": user.first_name or "", "username": user.username or "", "balance": 0, "history": []}
-        save("users.json", users)
+    uid = update.effective_user.id
+    if uid != ADMIN_ID: return
+    st = user_state.get(uid); txt = update.message.text.strip()
+    if st=="wait_cat":
+        if txt not in DATA: DATA[txt]=[]; save_data()
+        user_state.pop(uid,None); await update.message.reply_text(f"✅ Categoria {txt} creada.", reply_markup=main_menu(uid))
+    elif st=="wait_prod":
+        try:
+            parts=[p.strip() for p in txt.split("|")]
+            cat, name, price, desc = parts[0], parts[1], float(parts[2]), parts[3] if len(parts)>3 else ""
+            if cat not in DATA: DATA[cat]=[]
+            DATA[cat].append({"name":name,"price":price,"desc":desc}); save_data()
+            user_state.pop(uid,None); await update.message.reply_text(f"✅ Producto {name} agregado a {cat}.", reply_markup=main_menu(uid))
+        except: await update.message.reply_text("❌ Formato mal. Usa: Categoria | Producto | Precio | Descripcion")
+    elif st=="wait_delprod":
+        try:
+            cat,name=[p.strip() for p in txt.split("|")]
+            DATA[cat]=[p for p in DATA.get(cat,[]) if p["name"]!=name]; save_data()
+            user_state.pop(uid,None); await update.message.reply_text(f"✅ Producto {name} eliminado.", reply_markup=main_menu(uid))
+        except: await update.message.reply_text("❌ Formato mal.")
+    elif st=="wait_rate":
+        try:
+            cur,val=txt.split(); RATES[cur.upper()]=float(val); user_state.pop(uid,None)
+            await update.message.reply_text(f"✅ Tasa {cur.upper()} = {val} actualizada.", reply_markup=main_menu(uid))
+        except: await update.message.reply_text("❌ Usa: MXN 20")
 
-    if waiting == "rec_amount":
-        try:
-            amount = int(text.strip())
-        except:
-            await update.message.reply_text("Escribe solo el número, ejemplo: 10")
-            return
-        context.user_data["rec_amount"] = amount
-        context.user_data["waiting"] = "rec_proof"
-        await update.message.reply_text("Ahora manda la captura o el folio del pago.")
-    elif waiting == "rec_proof":
-        amount = context.user_data.get("rec_amount", 0)
-        method = context.user_data.get("rec_method", "")
-        kb = [[InlineKeyboardButton("✅ Aprobar", callback_data=f"approve_{uid}_{amount}"),
-               InlineKeyboardButton("❌ Rechazar", callback_data=f"reject_{uid}_{amount}")]]
-        await context.bot.send_message(ADMIN_ID, f"💳 Nueva recarga\nUsuario: {user.first_name} (@{user.username}) ID: {uid}\nMétodo: {method}\nMonto: {amount} USD\nComprobante: {text}", reply_markup=InlineKeyboardMarkup(kb))
-        context.user_data["waiting"] = None
-        await update.message.reply_text("✅ Solicitud enviada. Un admin la revisará.", reply_markup=main_menu())
-    elif waiting == "soporte":
-        await context.bot.send_message(ADMIN_ID, f"🆘 Soporte de {user.first_name} (@{user.username}): {text}")
-        context.user_data["waiting"] = None
-        await update.message.reply_text("✅ Gracias, tu mensaje fue enviado.", reply_markup=main_menu())
-    elif waiting == "saldo_monto":
-        try:
-            amount = int(text.strip())
-        except:
-            await update.message.reply_text("Escribe solo el número.")
-            return
-        target = context.user_data.get("saldo_target")
-        users = get_users()
-        if target in users:
-            users[target]["balance"] += amount
-            users[target]["history"].append(f"Recarga +{amount} USD")
-            save("users.json", users)
-            await context.bot.send_message(int(target), f"✅ Saldo acreditado +{amount} USD. Tu saldo actual es: {users[target]['balance']} USD.")
-        context.user_data["waiting"] = None
-        await update.message.reply_text(f"✅ Saldo acreditado +{amount} USD a {target}.", reply_markup=main_menu())
-    elif waiting == "prod_name":
-        context.user_data["new_prod_name"] = text
-        context.user_data["waiting"] = "prod_price"
-        await update.message.reply_text("Ahora escribe el precio, solo número:")
-    elif waiting == "prod_price":
-        try:
-            price = int(text.strip())
-        except:
-            await update.message.reply_text("Solo número, ejemplo: 10")
-            return
-        context.user_data["new_prod_price"] = price
-        context.user_data["waiting"] = "prod_desc"
-        await update.message.reply_text("Ahora escribe la descripción:")
-    elif waiting == "prod_desc":
-        prods = get_products()
-        new_id = max([p["id"] for p in prods], default=0) + 1
-        prods.append({"id": new_id, "name": context.user_data.get("new_prod_name"), "price": context.user_data.get("new_prod_price"), "desc": text})
-        save("products.json", prods)
-        context.user_data["waiting"] = None
-        await update.message.reply_text("✅ Producto agregado.", reply_markup=main_menu())
-    elif waiting == "edit_desc":
-        pid = context.user_data.get("edit_pid")
-        prods = get_products()
-        for p in prods:
-            if p["id"] == pid:
-                p["desc"] = text
-        save("products.json", prods)
-        context.user_data["waiting"] = None
-        await update.message.reply_text("✅ Descripción actualizada.", reply_markup=main_menu())
-    elif waiting == "edit_price":
-        try:
-            price = int(text.strip())
-        except:
-            await update.message.reply_text("Solo número.")
-            return
-        pid = context.user_data.get("edit_pid")
-        prods = get_products()
-        for p in prods:
-            if p["id"] == pid:
-                p["price"] = price
-        save("products.json", prods)
-        context.user_data["waiting"] = None
-        await update.message.reply_text("✅ Precio actualizado.", reply_markup=main_menu())
+async def cmd_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id!=ADMIN_ID: return
+    await update.message.reply_text("⚙️ Usa el boton Admin en /start")
 
-# --- Para que Render no se duerma ---
-app = Flask(__name__)
-@app.route("/")
-def home():
-    return "DrakiStore bot activo"
+async def cmd_addcat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id!=ADMIN_ID: return
+    name=" ".join(context.args)
+    if name and name not in DATA: DATA[name]=[]; save_data(); await update.message.reply_text(f"✅ Categoria {name} creada.")
+async def cmd_delcat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id!=ADMIN_ID: return
+    name=" ".join(context.args); DATA.pop(name,None); save_data(); await update.message.reply_text(f"✅ Categoria {name} eliminada.")
+async def cmd_setrate(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id!=ADMIN_ID: return
+    try: RATES[context.args[0].upper()]=float(context.args[1]); await update.message.reply_text(f"✅ Tasa {context.args[0].upper()} = {context.args[1]}")
+    except: await update.message.reply_text("Usa: /setrate MXN 20")
 
+app_flask = Flask(__name__)
+@app_flask.route("/")
+def home(): return "Bot Live!"
 def run_flask():
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
+    port=int(os.environ.get("PORT",10000)); app_flask.run(host="0.0.0.0", port=port)
 
-if __name__ == "__main__":
+def main():
     threading.Thread(target=run_flask, daemon=True).start()
-    app_tg = ApplicationBuilder().token(TOKEN).build()
-    app_tg.add_handler(CommandHandler("start", start))
-    app_tg.add_handler(CallbackQueryHandler(on_button))
-    app_tg.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
-    app_tg.run_polling()
+    app = Application.builder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("admin", cmd_admin))
+    app.add_handler(CommandHandler("addcat", cmd_addcat))
+    app.add_handler(CommandHandler("delcat", cmd_delcat))
+    app.add_handler(CommandHandler("setrate", cmd_setrate))
+    app.add_handler(CallbackQueryHandler(button))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
+    app.run_polling()
+
+if __name__=="__main__": main()
