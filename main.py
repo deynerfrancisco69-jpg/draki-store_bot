@@ -9,49 +9,49 @@ BOT_USERNAME = os.getenv("BOT_USERNAME", "DrakiStoreBot")
 ADMIN_ID = 8034693788
 app_flask = Flask(__name__)
 @app_flask.route('/')
-§def home():
+def home():
 §§return "Bot Live!"
 DATA_FILE = "data.json"
-§def load():
+def load():
 §§try:
 §§§with open(DATA_FILE) as f:
 §§§§return json.load(f)
 §§except:
 §§§return {"categorias": ["Cuentas", "Recargas", "Juegos"], "productos": {"1": {"nombre": "Netflix 1 Mes", "categoria": "Cuentas", "precio": 3500, "desc": "Cuenta completa", "stock": 10}}, "users": {}, "moneda": "CRC", "whatsapp": "https://wa.me/50664699145", "canal": "https://t.me/draki_store", "pago_movil": "BCR - SINPE Movil: 64699145", "pedidos": [], "recargas": [], "cupones": {"DRAKI10": 10}, "tasas": {"CRC": 1, "USD": 500, "MXN": 30}, "vip_config": [{"nombre": "Comun", "min_recarga_mxn": 0, "descuento": 0}, {"nombre": "Plata", "min_recarga_mxn": 100, "descuento": 5}, {"nombre": "Oro", "min_recarga_mxn": 500, "descuento": 10}, {"nombre": "Diamante", "min_recarga_mxn": 1000, "descuento": 15}], "ref_config": {"recompensa_crc": 500, "referidos_necesarios": 3}}
-§def save():
+def save():
 §§tmp = DATA_FILE + ".tmp"
 §§with open(tmp, "w") as f:
 §§§json.dump(DATA, f, indent=2)
 §§os.replace(tmp, DATA_FILE)
 DATA = load()
-§def lang(uid):
+def lang(uid):
 §§return DATA["users"].get(str(uid), {}).get("lang", "es")
 §def get_user(uid, username=""):
 §§u = DATA["users"].setdefault(str(uid), {"saldo": 0, "lang": "es", "moneda": "CRC", "carrito": [], "historial": [], "total_recargado_crc": 0, "total_recargado_mxn": 0, "ref_reward_given": 0, "username": username})
 §§if username:
 §§§u["username"] = username
 §§return u
-§def precio_en_moneda(monto, moneda):
+def precio_en_moneda(monto, moneda):
 §§if moneda == "CRC":
 §§§return monto
 §§return round(monto / DATA["tasas"].get(moneda, 1), 2)
-§def get_vip(user):
+def get_vip(user):
 §§nivel = DATA["vip_config"][0]
 §§for v in DATA["vip_config"]:
 §§§if user.get("total_recargado_mxn", 0) >= v["min_recarga_mxn"]:
 §§§§nivel = v
 §§return nivel
 
-§def main_menu(uid):
+def main_menu(uid):
 §§u = get_user(uid)
 §§m = u.get("moneda", "CRC")
 §§kb = [[InlineKeyboardButton("🛍️ Tienda", callback_data="tienda")], [InlineKeyboardButton("🛒 Carrito", callback_data="carrito")], [InlineKeyboardButton("👛 Cartera", callback_data="cartera")], [InlineKeyboardButton("➕ Recargar", callback_data="recargar")], [InlineKeyboardButton("👤 Perfil", callback_data="perfil")], [InlineKeyboardButton("🌐 Idioma", callback_data="idioma")], [InlineKeyboardButton("💱 Moneda", callback_data="moneda")], [InlineKeyboardButton("🆘 Soporte", callback_data="soporte")]]
 §§if uid == ADMIN_ID:
 §§§kb.append([InlineKeyboardButton("🛠️ Panel Admin", callback_data="admin")])
 §§return InlineKeyboardMarkup(kb)
-§def back_kb():
+def back_kb():
 §§return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Volver", callback_data="menu")]])
-§async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§user = update.effective_user
 §§args = context.args
 §§u = get_user(user.id, user.username or "")
@@ -66,7 +66,7 @@ DATA = load()
 §§§await update.message.reply_text(txt, reply_markup=main_menu(user.id), parse_mode="Markdown")
 §§elif update.callback_query:
 §§§await update.callback_query.edit_message_text(txt, reply_markup=main_menu(user.id), parse_mode="Markdown")
-§async def show_tienda(update, query):
+async def show_tienda(update, query):
 §§u = get_user(query.from_user.id)
 §§m = u.get("moneda", "CRC")
 §§kb = []
@@ -75,7 +75,7 @@ DATA = load()
 §§§kb.append([InlineKeyboardButton(f"{p['nombre']} - {pr} {m} ({p.get('stock', 0)} disp.)", callback_data=f"prod_{pid}")])
 §§kb.append([InlineKeyboardButton("⬅️ Volver", callback_data="menu")])
 §§await query.edit_message_text("🛍️ *Tienda Draki Store*\n\nElegi un producto:", reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
-§async def show_prod(update, query, pid):
+async def show_prod(update, query, pid):
 §§p = DATA["productos"].get(pid)
 §§if not p:
 §§§await query.answer("Producto no encontrado")
@@ -89,7 +89,7 @@ DATA = load()
 §§kb = [[InlineKeyboardButton("➕ Agregar al Carrito", callback_data=f"add_{pid}")], [InlineKeyboardButton("💳 Comprar Ahora", callback_data=f"buy_{pid}")], [InlineKeyboardButton("⬅️ Volver", callback_data="tienda")]]
 §§await query.edit_message_text(txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
 
-§async def show_carrito(update, query):
+async def show_carrito(update, query):
 §§u = get_user(query.from_user.id)
 §§m = u.get("moneda", "CRC")
 §§cart = u.get("carrito", [])
@@ -111,7 +111,7 @@ DATA = load()
 §§kb.append([InlineKeyboardButton("🧹 Vaciar", callback_data="clear_cart")])
 §§kb.append([InlineKeyboardButton("⬅️ Volver", callback_data="menu")])
 §§await query.edit_message_text(txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
-§async def do_buy(update, query, pid_list):
+async def do_buy(update, query, pid_list):
 §§u = get_user(query.from_user.id)
 §§m = u.get("moneda", "CRC")
 §§vip = get_vip(u)
@@ -144,19 +144,19 @@ DATA = load()
 §§§await context_bot.send_message(chat_id=ADMIN_ID, text=f"🛒 Nuevo pedido #{pedido['id']}\nUser: @{query.from_user.username or query.from_user.id}\nProductos: {', '.join(nombres)}\nTotal: {total_crc} CRC")
 §§except:
 §§§pass
-§async def show_cartera(update, query):
+async def show_cartera(update, query):
 §§u = get_user(query.from_user.id)
 §§m = u.get("moneda", "CRC")
 §§vip = get_vip(u)
 §§link = f"https://t.me/{BOT_USERNAME}?start=ref_{query.from_user.id}"
 §§txt = f"👛 *Cartera*\n\nSaldo: {u.get('saldo', 0)} CRC\nMoneda: {m}\nVIP: {vip['nombre']} (-{vip['descuento']}%)\nTotal recargado: {u.get('total_recargado_crc', 0)} CRC\n\n🔗 Tu link de referidos:\n{link}\n\nInvita 3 amigos que recarguen y ganas 500 CRC."
 §§await query.edit_message_text(txt, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("➕ Recargar", callback_data="recargar")], [InlineKeyboardButton("⬅️ Volver", callback_data="menu")]]), parse_mode="Markdown")
-§async def show_perfil(update, query):
+async def show_perfil(update, query):
 §§u = get_user(query.from_user.id)
 §§txt = f"👤 *Perfil*\n\nID: {query.from_user.id}\nUsuario: @{query.from_user.username or 'sin usuario'}\nSaldo: {u.get('saldo', 0)} CRC\nIdioma: {u.get('lang', 'es')}\nMoneda: {u.get('moneda', 'CRC')}"
 §§await query.edit_message_text(txt, reply_markup=back_kb(), parse_mode="Markdown")
 
-§async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§global context_bot
 §§context_bot = context.bot
 §§query = update.callback_query
@@ -280,7 +280,7 @@ DATA = load()
 §§§context.user_data["esperando"] = "add_prod"
 §§§await query.edit_message_text("➕ Escribi el producto asi:\n\nNombre | Categoria | PrecioCRC | Stock\n\nEjemplo:\nDisney 1 Mes | Cuentas | 2500 | 5", reply_markup=back_kb())
 
-§async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§user = update.effective_user
 §§txt = update.message.text.strip() if update.message.text else ""
 §§u = get_user(user.id, user.username or "")
@@ -318,8 +318,8 @@ DATA = load()
 §§if txt.startswith("/"):
 §§§return
 §§await update.message.reply_text("Usa el menu 👇", reply_markup=main_menu(user.id))
-§context_bot = None
-§def main():
+context_bot = None
+def main():
 §§threading.Thread(target=lambda: app_flask.run(host="0.0.0.0", port=int(os.getenv("PORT", 10000))), daemon=True).start()
 §§if not TOKEN:
 §§§print("Falta BOT_TOKEN")
@@ -330,7 +330,7 @@ DATA = load()
 §§app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_message))
 §§print("Bot corriendo...")
 §§app.run_polling()
-§if __name__ == "__main__":
+if __name__ == "__main__":
 §§main()
 '''
 exec(CODE.replace("§", "    "))
