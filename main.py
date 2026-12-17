@@ -6,7 +6,6 @@ from telegram.ext import Application, CommandHandler, CallbackQueryHandler, Mess
 TOKEN = os.environ.get("TOKEN")
 ADMIN_ID = 8034693788
 
-# --- CONFIG EDITABLE DESDE ADMIN ---
 SETTINGS_FILE = "settings.json"
 def load_settings():
     if os.path.exists(SETTINGS_FILE):
@@ -42,22 +41,17 @@ def save_data():
     except: pass
 
 TEXTS = {
-    "es": {"welcome":"👋 Bienvenido a *Draki Store* 🔥\nElige una opcion:","products":"🛍️ Categorias:","cats":"Elige una categoria:","back":"⬅️ Volver","admin":"⚙️ Admin","lang":"🌐 Idioma","curr":"💱 Moneda","buy":"📲 Comprar por WhatsApp","admin_title":"⚙️ Panel Admin\nSolo vos podes ver esto.","addcat":"➕ Agregar Categoria","delcat":"🗑️ Eliminar Categoria","addprod":"➕ Agregar Producto","delprod":"🗑️ Eliminar Producto","rate":"💱 Cambiar Tasas","setwa":"📲 Cambiar WhatsApp","setcanal":"📢 Cambiar Canal","choose_lang":"🌐 Elige tu idioma / Choose your language / Escolha seu idioma:","choose_curr":"💱 Elige tu moneda:","price":"Precio"},
-    "en": {"welcome":"👋 Welcome to *Draki Store* 🔥\nChoose an option:","products":"🛍️ Categories:","cats":"Choose a category:","back":"⬅️ Back","admin":"⚙️ Admin","lang":"🌐 Language","curr":"💱 Currency","buy":"📲 Buy on WhatsApp","admin_title":"⚙️ Admin Panel\nOnly you can see this.","addcat":"➕ Add Category","delcat":"🗑️ Delete Category","addprod":"➕ Add Product","delprod":"🗑️ Delete Product","rate":"💱 Change Rates","setwa":"📲 Change WhatsApp","setcanal":"📢 Change Channel","choose_lang":"🌐 Choose your language:","choose_curr":"💱 Choose your currency:","price":"Price"},
-    "pt": {"welcome":"👋 Bem-vindo a *Draki Store* 🔥\nEscolha uma opcao:","products":"🛍️ Categorias:","cats":"Escolha uma categoria:","back":"⬅️ Voltar","admin":"⚙️ Admin","lang":"🌐 Idioma","curr":"💱 Moeda","buy":"📲 Comprar no WhatsApp","admin_title":"⚙️ Painel Admin\nSo voce pode ver isso.","addcat":"➕ Adicionar Categoria","delcat":"🗑️ Excluir Categoria","addprod":"➕ Adicionar Produto","delprod":"🗑️ Excluir Produto","rate":"💱 Alterar Taxas","setwa":"📲 Mudar WhatsApp","setcanal":"📢 Mudar Canal","choose_lang":"🌐 Escolha seu idioma:","choose_curr":"💱 Escolha sua moeda:","price":"Preco"}
+    "es": {"welcome":"👋 Bienvenido a *Draki Store* 🔥\nElige una opcion:","products":"🛍️ Categorias:","cats":"Elige una categoria:","back":"⬅️ Volver","admin":"⚙️ Admin","lang":"🌐 Idioma","curr":"💱 Moneda","buy":"📲 Comprar por WhatsApp","admin_title":"⚙️ Panel Admin\nSolo vos podes ver esto.","addcat":"➕ Agregar Categoria","delcat":"🗑️ Eliminar Categoria","addprod":"➕ Agregar Producto","delprod":"🗑️ Eliminar Producto","rate":"💱 Cambiar Tasas","setwa":"📲 Cambiar WhatsApp","setcanal":"📢 Cambiar Canal","choose_lang":"🌐 Elige tu idioma:","choose_curr":"💱 Elige tu moneda:","price":"Precio","wallet":"💰 Cartera","history":"🧾 Historial","support":"🆘 Soporte","about":"👥 Sobre Nosotros","profile":"👤 Perfil"},
+    "en": {"welcome":"👋 Welcome to *Draki Store* 🔥\nChoose an option:","products":"🛍️ Categories:","cats":"Choose a category:","back":"⬅️ Back","admin":"⚙️ Admin","lang":"🌐 Language","curr":"💱 Currency","buy":"📲 Buy on WhatsApp","admin_title":"⚙️ Admin Panel\nOnly you can see this.","addcat":"➕ Add Category","delcat":"🗑️ Delete Category","addprod":"➕ Add Product","delprod":"🗑️ Delete Product","rate":"💱 Change Rates","setwa":"📲 Change WhatsApp","setcanal":"📢 Change Channel","choose_lang":"🌐 Choose your language:","choose_curr":"💱 Choose your currency:","price":"Price","wallet":"💰 Wallet","history":"🧾 History","support":"🆘 Support","about":"👥 About Us","profile":"👤 Profile"},
+    "pt": {"welcome":"👋 Bem-vindo a *Draki Store* 🔥\nEscolha uma opcao:","products":"🛍️ Categorias:","cats":"Escolha uma categoria:","back":"⬅️ Voltar","admin":"⚙️ Admin","lang":"🌐 Idioma","curr":"💱 Moeda","buy":"📲 Comprar no WhatsApp","admin_title":"⚙️ Painel Admin\nSo voce pode ver isso.","addcat":"➕ Adicionar Categoria","delcat":"🗑️ Excluir Categoria","addprod":"➕ Adicionar Produto","delprod":"🗑️ Excluir Produto","rate":"💱 Alterar Taxas","setwa":"📲 Mudar WhatsApp","setcanal":"📢 Mudar Canal","choose_lang":"🌐 Escolha seu idioma:","choose_curr":"💱 Escolha sua moeda:","price":"Preco","wallet":"💰 Carteira","history":"🧾 Historico","support":"🆘 Suporte","about":"👥 Sobre Nos","profile":"👤 Perfil"}
 }
 
-user_lang = {}
-user_curr = {}
-user_state = {}
-
+user_lang = {}; user_curr = {}; user_state = {}
 def get_lang(uid): return user_lang.get(uid,"es")
 def get_curr(uid): return user_curr.get(uid,"USD")
 def fmt_price(uid, usd):
-    cur = get_curr(uid); rate = RATES.get(cur,1)
-    return f"{SYMBOLS.get(cur,'$')}{usd*rate:,.2f} {cur}"
-def wa_link(text=""):
-    return f"https://wa.me/{SETTINGS.get('whatsapp','50670734923')}?text={text}"
+    cur = get_curr(uid); return f"{SYMBOLS.get(cur,'$')}{usd*RATES.get(cur,1):,.2f} {cur}"
+def wa_link(text=""): return f"https://wa.me/{SETTINGS.get('whatsapp','50670734923')}?text={text}"
 def channel_link():
     c = SETTINGS.get('channel','')
     return c if c.startswith("http") else f"https://wa.me/{SETTINGS.get('whatsapp','50670734923')}"
@@ -65,11 +59,14 @@ def channel_link():
 def main_menu(uid):
     t = TEXTS[get_lang(uid)]
     kb = [
-        [InlineKeyboardButton("🛍️ Productos / Products / Produtos", callback_data="cats")],
+        [InlineKeyboardButton("🛍️ Productos", callback_data="cats")],
+        [InlineKeyboardButton(t["wallet"], callback_data="wallet"), InlineKeyboardButton(t["history"], callback_data="history")],
+        [InlineKeyboardButton(t["support"], callback_data="support"), InlineKeyboardButton(t["about"], callback_data="about")],
+        [InlineKeyboardButton(t["profile"], callback_data="profile")],
         [InlineKeyboardButton(f"{t['lang']}", callback_data="langs"), InlineKeyboardButton(f"{t['curr']} ({get_curr(uid)})", callback_data="currs")],
     ]
     if uid == ADMIN_ID:
-        kb.append([InlineKeyboardButton(t['admin'], callback_data="admin")])
+        kb.append([InlineKeyboardButton(t["admin"], callback_data="admin")])
     kb.append([InlineKeyboardButton("📲 WhatsApp", url=wa_link("Hola Draki Store")), InlineKeyboardButton("📢 Canal", url=channel_link())])
     return InlineKeyboardMarkup(kb)
 
@@ -79,9 +76,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query; await q.answer(); uid = q.from_user.id; data = q.data; t = TEXTS[get_lang(uid)]
+    back = [[InlineKeyboardButton(t["back"], callback_data="menu")]]
     if data.startswith("lang_"):
-        user_lang[uid] = data.split("_")[1]
-        t = TEXTS[get_lang(uid)]
+        user_lang[uid] = data.split("_")[1]; t = TEXTS[get_lang(uid)]
         await q.edit_message_text(t["welcome"], reply_markup=main_menu(uid), parse_mode="Markdown")
     elif data == "menu":
         await q.edit_message_text(t["welcome"], reply_markup=main_menu(uid), parse_mode="Markdown")
@@ -99,17 +96,25 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("curr_"):
         user_curr[uid] = data.split("_")[1]
         await q.edit_message_text(t["welcome"], reply_markup=main_menu(uid), parse_mode="Markdown")
+    elif data == "wallet":
+        await q.edit_message_text(f"💰 *{t['wallet']}*\n\nSaldo: *{fmt_price(uid,0)}*\nUSD: $0.00\n\nRecarga por WhatsApp para agregar saldo.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📲 Recargar", url=wa_link("Hola quiero recargar saldo"))],[InlineKeyboardButton("📢 Canal", url=channel_link())]]+back), parse_mode="Markdown")
+    elif data == "history":
+        await q.edit_message_text(f"🧾 *{t['history']}*\n\nAun no tienes compras.\nCuando compres algo, aqui va a salir.", reply_markup=InlineKeyboardMarkup(back), parse_mode="Markdown")
+    elif data == "support":
+        await q.edit_message_text(f"🆘 *{t['support']}*\n\n¿Necesitas ayuda?\nEscribinos por WhatsApp y te atendemos.\n\n📲 WhatsApp: +{SETTINGS.get('whatsapp')}\n📢 Canal: Unete para ofertas y novedades.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📲 WhatsApp Soporte", url=wa_link("Hola necesito ayuda"))],[InlineKeyboardButton("📢 Canal de WhatsApp", url=channel_link())]]+back), parse_mode="Markdown")
+    elif data == "about":
+        await q.edit_message_text(f"👥 *Sobre Nosotros - Draki Store* 🔥\n\nTienda digital de confianza.\nRecargas, Streaming y mas.\nEntrega rapida y soporte 24/7.\n\n📲 WhatsApp: +{SETTINGS.get('whatsapp')}\n📢 Canal: Unete para no perderte ofertas.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📲 WhatsApp", url=wa_link("Hola Draki Store"))],[InlineKeyboardButton("📢 Canal de WhatsApp", url=channel_link())]]+back), parse_mode="Markdown")
+    elif data == "profile":
+        u = q.from_user
+        await q.edit_message_text(f"👤 *{t['profile']}*\n\nNombre: {u.first_name}\nUsername: @{u.username or 'sin username'}\nID: {uid}\nIdioma: {get_lang(uid).upper()}\nMoneda: {get_curr(uid)}", reply_markup=InlineKeyboardMarkup(back), parse_mode="Markdown")
     elif data == "cats":
         kb=[]
-        for cat in DATA:
-            kb.append([InlineKeyboardButton(f"📁 {cat}", callback_data=f"cat_{cat}")])
+        for cat in DATA: kb.append([InlineKeyboardButton(f"📁 {cat}", callback_data=f"cat_{cat}")])
         kb.append([InlineKeyboardButton(t["back"], callback_data="menu")])
         await q.edit_message_text(t["cats"], reply_markup=InlineKeyboardMarkup(kb))
     elif data.startswith("cat_"):
-        cat = data[4:]
-        kb=[]
-        for p in DATA.get(cat,[]):
-            kb.append([InlineKeyboardButton(f"{p['name']} - {fmt_price(uid,p['price'])}", callback_data=f"prod_{cat}|{p['name']}")])
+        cat = data[4:]; kb=[]
+        for p in DATA.get(cat,[]): kb.append([InlineKeyboardButton(f"{p['name']} - {fmt_price(uid,p['price'])}", callback_data=f"prod_{cat}|{p['name']}")])
         kb.append([InlineKeyboardButton(t["back"], callback_data="cats")])
         await q.edit_message_text(f"📁 *{cat}*\n{t['products']}", reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
     elif data.startswith("prod_"):
@@ -117,13 +122,13 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         p = next((x for x in DATA.get(cat,[]) if x["name"]==name), None)
         if not p: return
         txt = f"🛍️ *{p['name']}*\n📁 {cat}\n📝 {p.get('desc','')}\n\n💵 {t['price']}: *{fmt_price(uid,p['price'])}*\nUSD: ${p['price']:.2f}"
-        kb = [[InlineKeyboardButton(t["buy"], url=wa_link(f"Hola quiero comprar {p['name']}"))],[InlineKeyboardButton(t["back"], callback_data=f"cat_{cat}")]]
+        kb = [[InlineKeyboardButton(t["buy"], url=wa_link(f"Hola quiero comprar {p['name']}"))],[InlineKeyboardButton("📢 Canal", url=channel_link())],[InlineKeyboardButton(t["back"], callback_data=f"cat_{cat}")]]
         await q.edit_message_text(txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
     elif data == "admin":
         if uid != ADMIN_ID:
             await q.edit_message_text("⛔ No tienes acceso.", reply_markup=main_menu(uid)); return
         kb = [[InlineKeyboardButton(t["addcat"], callback_data="a_addcat")],[InlineKeyboardButton(t["delcat"], callback_data="a_delcat")],[InlineKeyboardButton(t["addprod"], callback_data="a_addprod")],[InlineKeyboardButton(t["delprod"], callback_data="a_delprod")],[InlineKeyboardButton(t["rate"], callback_data="a_rate")],[InlineKeyboardButton(t["setwa"], callback_data="a_setwa")],[InlineKeyboardButton(t["setcanal"], callback_data="a_setcanal")],[InlineKeyboardButton(t["back"], callback_data="menu")]]
-        info = f"\n\nWhatsApp actual: {SETTINGS.get('whatsapp')}\nCanal actual: {SETTINGS.get('channel')}\nTasas: " + ", ".join([f"{k}:{v}" for k,v in RATES.items()])
+        info = f"\n\nWhatsApp: {SETTINGS.get('whatsapp')}\nCanal: {SETTINGS.get('channel')}\nTasas: " + ", ".join([f"{k}:{v}" for k,v in RATES.items()])
         await q.edit_message_text(t["admin_title"]+info, reply_markup=InlineKeyboardMarkup(kb))
     elif data == "a_addcat":
         if uid!=ADMIN_ID: return
@@ -140,16 +145,16 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user_state[uid]="wait_prod"; await q.edit_message_text("✍️ Escribi asi:\nCategoria | Producto | Precio USD | Descripcion\n\nEjemplo:\nFree Fire | 500 Diamantes | 10 | Recarga rapida")
     elif data == "a_delprod":
         if uid!=ADMIN_ID: return
-        user_state[uid]="wait_delprod"; await q.edit_message_text("✍️ Escribi asi:\nCategoria | Producto\n\nEjemplo:\nFree Fire | 100 Diamantes")
+        user_state[uid]="wait_delprod"; await q.edit_message_text("✍️ Escribi asi:\nCategoria | Producto")
     elif data == "a_rate":
         if uid!=ADMIN_ID: return
-        user_state[uid]="wait_rate"; await q.edit_message_text("✍️ Escribi asi:\nMONEDA NUEVO_VALOR\n\nEjemplo:\nMXN 20\n\nMonedas: "+ ", ".join(RATES.keys()))
+        user_state[uid]="wait_rate"; await q.edit_message_text("✍️ Escribi asi:\nMONEDA NUEVO_VALOR\nEjemplo:\nMXN 20")
     elif data == "a_setwa":
         if uid!=ADMIN_ID: return
-        user_state[uid]="wait_wa"; await q.edit_message_text(f"✍️ Escribi el nuevo numero de WhatsApp sin + ni espacios.\nActual: {SETTINGS.get('whatsapp')}\n\nEjemplo:\n50670734923")
+        user_state[uid]="wait_wa"; await q.edit_message_text(f"✍️ Nuevo WhatsApp sin + ni espacios.\nActual: {SETTINGS.get('whatsapp')}")
     elif data == "a_setcanal":
         if uid!=ADMIN_ID: return
-        user_state[uid]="wait_canal"; await q.edit_message_text(f"✍️ Pegá el link de tu Canal de WhatsApp.\nActual: {SETTINGS.get('channel')}\n\nEjemplo:\nhttps://whatsapp.com/channel/0029...")
+        user_state[uid]="wait_canal"; await q.edit_message_text(f"✍️ Pegá el link del Canal.\nActual: {SETTINGS.get('channel')}")
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
@@ -175,42 +180,25 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif st=="wait_rate":
         try:
             cur,val=txt.split(); RATES[cur.upper()]=float(val); user_state.pop(uid,None)
-            await update.message.reply_text(f"✅ Tasa {cur.upper()} = {val} actualizada.", reply_markup=main_menu(uid))
+            await update.message.reply_text(f"✅ Tasa {cur.upper()} = {val}", reply_markup=main_menu(uid))
         except: await update.message.reply_text("❌ Usa: MXN 20")
     elif st=="wait_wa":
-        num = txt.replace("+","").replace(" ","").strip()
-        SETTINGS["whatsapp"]=num; save_settings(); user_state.pop(uid,None)
+        num = txt.replace("+","").replace(" ","").strip(); SETTINGS["whatsapp"]=num; save_settings(); user_state.pop(uid,None)
         await update.message.reply_text(f"✅ WhatsApp cambiado a +{num}", reply_markup=main_menu(uid))
     elif st=="wait_canal":
         SETTINGS["channel"]=txt; save_settings(); user_state.pop(uid,None)
         await update.message.reply_text(f"✅ Canal actualizado: {txt}", reply_markup=main_menu(uid))
-
-async def cmd_setwa(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id!=ADMIN_ID: return
-    if context.args: SETTINGS["whatsapp"]=context.args[0].replace("+",""); save_settings(); await update.message.reply_text(f"✅ WhatsApp: {SETTINGS['whatsapp']}")
-async def cmd_setcanal(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id!=ADMIN_ID: return
-    if context.args: SETTINGS["channel"]=context.args[0]; save_settings(); await update.message.reply_text(f"✅ Canal: {SETTINGS['channel']}")
-async def cmd_setrate(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id!=ADMIN_ID: return
-    try: RATES[context.args[0].upper()]=float(context.args[1]); await update.message.reply_text(f"✅ Tasa {context.args[0].upper()} = {context.args[1]}")
-    except: await update.message.reply_text("Usa: /setrate MXN 20")
 
 app_flask = Flask(__name__)
 @app_flask.route("/")
 def home(): return "Bot Live!"
 def run_flask():
     port=int(os.environ.get("PORT",10000)); app_flask.run(host="0.0.0.0", port=port)
-
 def main():
     threading.Thread(target=run_flask, daemon=True).start()
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("setwa", cmd_setwa))
-    app.add_handler(CommandHandler("setcanal", cmd_setcanal))
-    app.add_handler(CommandHandler("setrate", cmd_setrate))
     app.add_handler(CallbackQueryHandler(button))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.run_polling()
-
 if __name__=="__main__": main()
