@@ -26,7 +26,7 @@ def save():
 DATA = load()
 def lang(uid):
 §§return DATA["users"].get(str(uid), {}).get("lang", "es")
-§def get_user(uid, username=""):
+def get_user(uid, username=""):
 §§u = DATA["users"].setdefault(str(uid), {"saldo": 0, "lang": "es", "moneda": "CRC", "carrito": [], "historial": [], "total_recargado_crc": 0, "total_recargado_mxn": 0, "ref_reward_given": 0, "username": username})
 §§if username:
 §§§u["username"] = username
