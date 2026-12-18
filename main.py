@@ -58,7 +58,7 @@ def main_menu(uid):
 §return InlineKeyboardMarkup(rows)
 def back_kb(dest="menu"):
 §return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Volver", callback_data=dest)]])
-'''
+
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §user = update.effective_user
