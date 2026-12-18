@@ -418,8 +418,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §elif data.startswith("adm_saldo_del_"):
 §§context.user_data["esperando"] = f"saldo_del_{data.replace('adm_saldo_del_', '')}"
 §§await query.edit_message_text("Escribi cuanto saldo quitar, ejemplo: 2000", reply_markup=back_kb("adm_saldo_cat"))
-§elif data == "adm_add_prod":
-§§context.user_data["esperando"] = "add_prod"
+§§elif data == "adm_add_prod":
+§§§context.user_data["esperando"] = "add_prod"
 §§§await query.edit_message_text("Escribi el producto:", reply_markup=back_kb("adm_prod_cat"))
 §elif data == "adm_add_cat":
 §elif data == "adm_add_cat":
