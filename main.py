@@ -70,7 +70,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§§u["referred_by"] = ref_id
 §§§save()
 §save()
-§txt = f"👋 Hola {user.first_name}!\n\nBienvenido a *Draki Store* 🛍️\nSaldo: {u.get('saldo', 0)} CRC\nMoneda: {u.get('moneda', 'USD')}"
+§txt = f"👋 Hola {user.first_name}!\n\nBienvenido a *Draki Store* 🛍️\nSaldo: {u.get('saldo', 0)} USD\nMoneda: {u.get('moneda', 'USD')}"
 §if update.message:
 §§await update.message.reply_text(txt, reply_markup=main_menu(user.id), parse_mode="Markdown")
 §elif update.callback_query:
