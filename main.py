@@ -240,7 +240,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§u.setdefault("carrito", []).append(data.replace("add_", ""))
 §§save()
 §§await query.answer("Agregado ✅")
-§elif data.startswith("del_"):
+§elif data.startswith("del_") and not data.startswith("del_cat"):
 §§pid = data.replace("del_", "")
 §§if pid in u.get("carrito", []):
 §§§u["carrito"].remove(pid)
