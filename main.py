@@ -420,7 +420,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§await query.edit_message_text("Escribi cuanto saldo quitar, ejemplo: 2000", reply_markup=back_kb("adm_saldo_cat"))
 §elif data == "adm_add_prod":
 §§context.user_data["esperando"] = "add_prod"
-§§await query.edit_message_text("➕ Escribi asi:\nNombre | Categoria | PrecioCRC | Stock\n\nEjemplo:\nDisney 1 Mes | Cuentas | 2500 | 5", reply_markup=back_kb("adm_prod_cat"))
+§§§await query.edit_message_text("Escribi el producto:", reply_markup=back_kb("adm_prod_cat"))
 §elif data == "adm_add_cat":
 §elif data == "adm_add_cat":
 §§context.user_data["esperando"] = "add_cat"
