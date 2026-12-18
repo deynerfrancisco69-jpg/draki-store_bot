@@ -167,8 +167,8 @@ async def show_cartera(update, query):
 §m = u.get("moneda", "USD")
 §vip = get_vip(u)
 §link = f"https://t.me/{BOT_USERNAME}?start=ref_{query.from_user.id}"
-txt = f"💰 Cartera\n\nSaldo: {u.get('saldo', 0)} {m}\nMoneda: {m}\nVIP: {vip['nombre']} (-{vip['descuento']}%)\nTotal recargado: {u.get('total_recargado', 0)} {m}\nLink: {link}"
-§await query.edit_message_text(txt, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("➕ Recargar", callback_data="recargar")], [InlineKeyboardButton("⬅️ Volver", callback_data="menu")]]), parse_mode="Markdown")
+§txt = f"💰 Cartera\n\nSaldo: {u.get('saldo', 0)} {m}\nMoneda: {m}\nVIP: {vip['nombre']} (-{vip['descuento']}%)\nTotal recargado: {u.get('total_recargado', 0)} {m}\nLink: {link}"
+§await query.edit_message_text(txt, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("➕ Recargar", callback_data="recargar")],[InlineKeyboardButton("⬅️ Volver", callback_data="menu")]]))
 async def show_perfil(update, query):
 §u = get_user(query.from_user.id)
 §txt = f"👤 *Perfil*\n\nID: {query.from_user.id}\nUsuario: @{query.from_user.username or 'sin usuario'}\nSaldo: {u.get('saldo', 0)} CRC\nMoneda: {u.get('moneda', 'CRC')}\nFecha registro: {u.get('fecha_registro', '-')}\nTotal recargado: {u.get('total_recargado_crc', 0)} CRC"
