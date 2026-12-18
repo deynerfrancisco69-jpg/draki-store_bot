@@ -405,26 +405,26 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§if (page+1)*per < len(uids):
 §§§nav.append(InlineKeyboardButton("Siguiente ➡️", callback_data=f"adm_saldo_list_{accion}_{page+1}"))
 §§if nav:
-§§§kb.append(nav)
-§§kb.append([InlineKeyboardButton("⬅️ Volver", callback_data="adm_saldo_cat")])
-§§titulo = {"add": "Agregar saldo a", "edit": "Editar saldo de", "del": "Quitar saldo a"}[accion]
-§§await query.edit_message_text(f"{titulo} - Pag {page+1}:", reply_markup=InlineKeyboardMarkup(kb))
-§elif data.startswith("adm_saldo_add_"):
-§§context.user_data["esperando"] = f"saldo_add_{data.replace('adm_saldo_add_', '')}"
-§§await query.edit_message_text("Escribi cuanto saldo agregar, ejemplo: 5000", reply_markup=back_kb("adm_saldo_cat"))
-§elif data.startswith("adm_saldo_edit_"):
-§§context.user_data["esperando"] = f"saldo_edit_{data.replace('adm_saldo_edit_', '')}"
-§§await query.edit_message_text("Escribi el nuevo saldo total, ejemplo: 10000", reply_markup=back_kb("adm_saldo_cat"))
-§elif data.startswith("adm_saldo_del_"):
-§§context.user_data["esperando"] = f"saldo_del_{data.replace('adm_saldo_del_', '')}"
-§§await query.edit_message_text("Escribi cuanto saldo quitar, ejemplo: 2000", reply_markup=back_kb("adm_saldo_cat"))
+§§§kb.append([InlineKeyboardButton("⬅️ Volver", callback_data="adm_saldo_cat")])
+§§§titulo = {"add": "Agregar saldo a", "edit": "Editar saldo de", "del": "Quitar saldo a"}[accion]
+§§§await query.edit_message_text(f"{titulo} - Pag {page+1}", reply_markup=InlineKeyboardMarkup(kb))
+§§elif data.startswith("adm_saldo_add_"):
+§§§context.user_data["esperando"] = "saldo_add"
+§§§await query.edit_message_text("Escribi cuanto saldo agregar, ejemplo: 50000", reply_markup=back_kb("adm_saldo_cat"))
+§§elif data.startswith("adm_saldo_edit_"):
+§§§context.user_data["esperando"] = "saldo_edit"
+§§§context.user_data["esperando_saldo"] = data.replace("adm_saldo_edit_", "")
+§§§await query.edit_message_text("Escribi el nuevo saldo total, ejemplo: 100000", reply_markup=back_kb("adm_saldo_cat"))
+§§elif data.startswith("adm_saldo_del_"):
+§§§context.user_data["esperando"] = "saldo_del"
+§§§context.user_data["esperando_saldo"] = data.replace("adm_saldo_del_", "")
+§§§await query.edit_message_text("Escribi cuanto saldo quitar, ejemplo: 2000", reply_markup=back_kb("adm_saldo_cat"))
 §§elif data == "adm_add_prod":
 §§§context.user_data["esperando"] = "add_prod"
 §§§await query.edit_message_text("Escribi el producto:", reply_markup=back_kb("adm_prod_cat"))
-§elif data == "adm_add_cat":
-§elif data == "adm_add_cat":
-§§context.user_data["esperando"] = "add_cat"
-§§await query.edit_message_text("✏️ Escribi el nombre de la nueva categoria:", reply_markup=back_kb("adm_prod_cat"))
+§§elif data == "adm_add_cat":
+§§§context.user_data["esperando"] = "add_cat"
+§§§await query.edit_message_text("Escribi el nombre de la nueva categoria:", reply_markup=back_kb("adm_prod_cat"))
 §elif data == "del_cat":
 §§kb = [[InlineKeyboardButton(f"🗑️ {c}", callback_data=f"del_cat_{c}")] for c in DATA["categorias"]]
 §§kb.append([InlineKeyboardButton("⬅️ Volver", callback_data="adm_prod_cat")])
