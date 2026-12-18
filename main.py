@@ -277,7 +277,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§kb = [[InlineKeyboardButton("➕ Agregar Saldo", callback_data="adm_saldo_list_add_0")], [InlineKeyboardButton("✏️ Editar Saldo", callback_data="adm_saldo_list_edit_0")], [InlineKeyboardButton("🗑️ Quitar Saldo", callback_data="adm_saldo_list_del_0")], [InlineKeyboardButton("💰 Recargas Pendientes", callback_data="adm_recargas")], [InlineKeyboardButton("⬅️ Admin", callback_data="admin")]]
 §§await query.edit_message_text("💰 *Gestion Saldo - Recargas Manuales*", reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
 §elif data == "adm_monedas":
-§§txt = "💱 *Gestion Monedas*\n\nTasas actuales (CRC por 1 unidad):\n"
+§§txt = "💱 *Gestion Monedas*\n\nTasas actuales (Cuanto vale 1 USD en cada Moneda):\n"
 §§for k, v in DATA["tasas"].items():
 §§§txt += f"- {k}: {v}\n"
 §§kb = [[InlineKeyboardButton("✏️ Editar Tasa", callback_data="adm_edit_tasa")], [InlineKeyboardButton("➕ Agregar Moneda", callback_data="adm_add_moneda")], [InlineKeyboardButton("🗑️ Eliminar Moneda", callback_data="adm_del_moneda")], [InlineKeyboardButton("⬅️ Admin", callback_data="admin")]]
@@ -425,10 +425,10 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§await query.edit_message_text("📁 Escribi el nombre de la nueva categoria:", reply_markup=back_kb("adm_prod_cat"))
 §elif data == "adm_edit_tasa":
 §§context.user_data["esperando"] = "edit_tasa"
-§§await query.edit_message_text("✏️ Escribi asi:\nMONEDA | VALOR_EN_USD\n\nEjemplo:\nUSD | 500\nMXN | 30", reply_markup=back_kb("adm_monedas"))
+§§await query.edit_message_text("✏️ Escribi asi:\nMONEDA | Valor en USD\n\nEjemplo:\nUSD | 500\nMXN | 30", reply_markup=back_kb("adm_monedas"))
 §elif data == "adm_add_moneda":
 §§context.user_data["esperando"] = "add_moneda"
-§§await query.edit_message_text("➕ Escribi asi:\nMONEDA | VALOR_EN_USD\n\nEjemplo:\nEUR | 550", reply_markup=back_kb("adm_monedas"))
+§§await query.edit_message_text("➕ Escribi asi:\nMONEDA | Valor en USD\n\nEjemplo:\nEUR | 550", reply_markup=back_kb("adm_monedas"))
 §elif data == "adm_del_moneda":
 §§context.user_data["esperando"] = "del_moneda"
 §§await query.edit_message_text("🗑️ Escribi la moneda a eliminar, ejemplo: EUR", reply_markup=back_kb("adm_monedas"))
