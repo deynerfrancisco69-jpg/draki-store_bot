@@ -100,6 +100,7 @@ if "vip_config" not in DATA or not DATA["vip_config"]:
     ]
 
 def get_user(uid, username=""):
+    uid = str(uid)
     if uid not in DATA["users"]:
         DATA["users"][uid] = {
             "saldo": 0,
@@ -132,8 +133,7 @@ def grid_btns(btns):
     for i in range(0, len(btns), 2):
         rows.append(btns[i:i+2])
     return rows
-
-def main_menu(uid):
+    def main_menu(uid):
     u = get_user(uid)
     btns = [
         InlineKeyboardButton("🛍 Tienda", callback_data="tienda"),
@@ -143,7 +143,8 @@ def main_menu(uid):
         InlineKeyboardButton("🎁 Referidos", callback_data="referidos"),
         InlineKeyboardButton("⭐ VIP", callback_data="vip"),
         InlineKeyboardButton("🛠 Soporte", callback_data="soporte"),
-        InlineKeyboardButton("ℹ️ Sobre", callback_data="sobre")
+        InlineKeyboardButton("ℹ️ Sobre", callback_data="sobre"),
+        InlineKeyboardButton("💱 Moneda", callback_data="moneda")
     ]
     if uid == ADMIN_ID:
         btns.append(InlineKeyboardButton("👑 Admin Panel", callback_data="admin"))
@@ -301,8 +302,7 @@ async def do_buy(update, query, pid_list):
         )
     except:
         pass
-
-  async def show_cartera(update, query):
+        async def show_cartera(update, query):
     u = get_user(query.from_user.id)
     m = u.get("moneda", "USD")
     vip = get_vip(u)
@@ -492,8 +492,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 parse_mode="Markdown"
             )
             return
-
-      elif data == "admin":
+            elif data == "admin":
     if uid != ADMIN_ID:
         await query.answer("No sos admin")
         return
@@ -629,7 +628,6 @@ elif data.startswith("del_cat_"):
         reply_markup=back_kb("adm_prod_cat")
     )
     return
-
 elif data == "adm_saldo":
     kb = [
         [InlineKeyboardButton("➕ Agregar Saldo", callback_data="adm_saldo_add")],
@@ -756,8 +754,6 @@ elif data == "adm_cfg_recarga":
         "✏️ Escribí así:\nMínimo USD | Texto Binance | Texto SPEI\nEjemplo: 10 | Binance Pay ID: 123 | CLABE: 456",
         reply_markup=back_kb("adm_config")
     )
-    return
-
         elif data == "adm_users":
             txt = "👥 *Usuarios*\n\n"
             users = list(DATA.get("users", {}).items())[-20:]
@@ -1058,3 +1054,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    return
