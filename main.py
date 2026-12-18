@@ -17,7 +17,7 @@ def load():
 §§with open(DATA_FILE) as f:
 §§§return json.load(f)
 §except:
-§§return {"categorias": ["Cuentas", "Recargas", "Juegos"], "productos": {"1": {"nombre": "Netflix 1 Mes", "categoria": "Cuentas", "precio": 3500, "desc": "Cuenta completa", "stock": 10}}, "users": {}, "moneda": "CRC", "whatsapp": "https://wa.me/50664699145", "canal": "https://t.me/draki_store", "pago_movil": "BCR - SINPE Movil: 64699145", "pedidos": [], "recargas": [], "cupones": {"DRAKI10": 10}, "tasas": {"CRC": 1, "USD": 500, "MXN": 30}, "vip_config": [{"nombre": "Comun", "min_recarga_mxn": 0, "descuento": 0}, {"nombre": "Plata", "min_recarga_mxn": 100, "descuento": 5}, {"nombre": "Oro", "min_recarga_mxn": 500, "descuento": 10}, {"nombre": "Diamante", "min_recarga_mxn": 1000, "descuento": 15}], "ref_config": {"recompensa_crc": 500, "referidos_necesarios": 3}, "config": {"soporte_txt": "Escribinos, te respondemos rapido.", "sobre_txt": "Draki Store - Tienda digital rapida y segura.", "recarga_min_crc": 1000, "binance_txt": "Binance Pay ID: TU_ID_BINANCE\nRed: USDT\nEnvia y manda comprobante.", "spei_txt": "SPEI / Transferencia MXN\nBanco: TU_BANCO\nCLABE: TU_CLABE\nTitular: TU_NOMBRE\nMinimo: 50 MXN"}}
+§§return {"categorias": ["Cuentas", "Recargas", "Juegos"], "productos": {"1": {"nombre": "Netflix 1 Mes", "categoria": "Cuentas", "precio": 3500, "desc": "Cuenta completa", "stock": 10}}, "users": {}, "moneda": "CRC", "whatsapp": "https://wa.me/50664699145", "canal": "https://t.me/draki_store", "pago_movil": "BCR - SINPE Movil: 64699145", "pedidos": [], "recargas": [], "cupones": {"DRAKI10": 10}, "tasas": {"UDS": 1, "CRC": 500, "MXN": 30}, "vip_config": [{"nombre": "Comun", "min_recarga_mxn": 0, "descuento": 0}, {"nombre": "Plata", "min_recarga_mxn": 100, "descuento": 5}, {"nombre": "Oro", "min_recarga_mxn": 500, "descuento": 10}, {"nombre": "Diamante", "min_recarga_mxn": 1000, "descuento": 15}], "ref_config": {"recompensa_crc": 500, "referidos_necesarios": 3}, "config": {"soporte_txt": "Escribinos, te respondemos rapido.", "sobre_txt": "Draki Store - Tienda digital rapida y segura.", "recarga_min_crc": 1000, "binance_txt": "Binance Pay ID: TU_ID_BINANCE\nRed: USDT\nEnvia y manda comprobante.", "spei_txt": "SPEI / Transferencia MXN\nBanco: TU_BANCO\nCLABE: TU_CLABE\nTitular: TU_NOMBRE\nMinimo: 50 MXN"}}
 def save():
 §tmp = DATA_FILE + ".tmp"
 §with open(tmp, "w") as f:
@@ -28,16 +28,16 @@ if "config" not in DATA:
 §DATA["config"] = {"soporte_txt": "Escribinos, te respondemos rapido.", "sobre_txt": "Draki Store - Tienda digital rapida y segura.", "recarga_min_crc": 1000, "binance_txt": "Binance Pay ID: TU_ID_BINANCE", "spei_txt": "SPEI / Transferencia MXN - CLABE: TU_CLABE"}
 §save()
 def get_user(uid, username=""):
-§u = DATA["users"].setdefault(str(uid), {"saldo": 0, "moneda": "CRC", "carrito": [], "historial": [], "total_recargado_crc": 0, "total_recargado_mxn": 0, "ref_reward_given": 0, "username": username, "fecha_registro": datetime.now().strftime("%Y-%m-%d %H:%M")})
+§u = DATA["users"].setdefault(str(uid), {"saldo": 0, "moneda": "USD", "carrito": [], "historial": [], "total_recargado_crc": 0, "total_recargado_mxn": 0, "ref_reward_given": 0, "username": username, "fecha_registro": datetime.now().strftime("%Y-%m-%d %H:%M")})
 §if username:
 §§u["username"] = username
 §if "fecha_registro" not in u:
 §§u["fecha_registro"] = datetime.now().strftime("%Y-%m-%d %H:%M")
 §return u
 def precio_en_moneda(monto, moneda):
-§if moneda == "CRC":
+§if moneda == "USD":
 §§return monto
-§return round(monto / DATA["tasas"].get(moneda, 1), 2)
+§return round(monto * DATA["tasas"].get(moneda, 1), 2)
 def get_vip(user):
 §nivel = DATA["vip_config"][0]
 §for v in DATA["vip_config"]:
