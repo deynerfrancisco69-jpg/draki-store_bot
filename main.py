@@ -272,6 +272,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§await query.edit_message_text("🛠️ *Admin Panel - Categorias*\n\nElegi una categoria:", reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
 §elif data == "adm_prod_cat":
 §§kb = [[InlineKeyboardButton("➕ Agregar Producto", callback_data="adm_add_prod")], [InlineKeyboardButton("✏️ Editar Producto", callback_data="adm_prod_list_edit_0")], [InlineKeyboardButton("🗑️ Eliminar Producto", callback_data="adm_prod_list_del_0")], [InlineKeyboardButton("📁 Agregar Categoria", callback_data="adm_add_cat")], [InlineKeyboardButton("📦 Pedidos Pendientes", callback_data="adm_pedidos")], [InlineKeyboardButton("⬅️ Admin", callback_data="admin")]]
+§§kb.append([InlineKeyboardButton("🗑️ Eliminar Categoría", callback_data="del_cat")])
 §§await query.edit_message_text("🛍️ *Gestion Productos*", reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
 §elif data == "adm_saldo_cat":
 §§kb = [[InlineKeyboardButton("➕ Agregar Saldo", callback_data="adm_saldo_list_add_0")], [InlineKeyboardButton("✏️ Editar Saldo", callback_data="adm_saldo_list_edit_0")], [InlineKeyboardButton("🗑️ Quitar Saldo", callback_data="adm_saldo_list_del_0")], [InlineKeyboardButton("💰 Recargas Pendientes", callback_data="adm_recargas")], [InlineKeyboardButton("⬅️ Admin", callback_data="admin")]]
@@ -421,6 +422,16 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§context.user_data["esperando"] = "add_prod"
 §§await query.edit_message_text("➕ Escribi asi:\nNombre | Categoria | PrecioCRC | Stock\n\nEjemplo:\nDisney 1 Mes | Cuentas | 2500 | 5", reply_markup=back_kb("adm_prod_cat"))
 §elif data == "adm_add_cat":
+§elif data == "del_cat":
+§§kb = [[InlineKeyboardButton(f"🗑️ {c}", callback_data=f"del_cat_{c}")] for c in DATA["categorias"]]
+§§kb.append([InlineKeyboardButton("⬅️ Volver", callback_data="adm_prod_cat")])
+§§await query.edit_message_text("🗑️ Seleccioná la categoría a eliminar:", reply_markup=InlineKeyboardMarkup(kb))
+§elif data.startswith("del_cat_"):
+§§cat = data.replace("del_cat_", "")
+§§if cat in DATA["categorias"]:
+§§§DATA["categorias"].remove(cat)
+§§§save()
+§§await query.edit_message_text(f"🗑️ Categoría eliminada: {cat}", reply_markup=back_kb("adm_prod_cat"))
 §§context.user_data["esperando"] = "add_cat"
 §§await query.edit_message_text("📁 Escribi el nombre de la nueva categoria:", reply_markup=back_kb("adm_prod_cat"))
 §elif data == "adm_edit_tasa":
