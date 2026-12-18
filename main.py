@@ -134,7 +134,7 @@ def grid_btns(btns):
         rows.append(btns[i:i+2])
     return rows
     def main_menu(uid):
-    u = get_user(uid)
+        u = get_user(uid)
     btns = [
         InlineKeyboardButton("🛍 Tienda", callback_data="tienda"),
         InlineKeyboardButton("🛒 Carrito", callback_data="carrito"),
