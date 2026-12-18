@@ -422,6 +422,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§context.user_data["esperando"] = "add_prod"
 §§await query.edit_message_text("➕ Escribi asi:\nNombre | Categoria | PrecioCRC | Stock\n\nEjemplo:\nDisney 1 Mes | Cuentas | 2500 | 5", reply_markup=back_kb("adm_prod_cat"))
 §elif data == "adm_add_cat":
+§elif data == "adm_add_cat":
+§§context.user_data["esperando"] = "add_cat"
+§§await query.edit_message_text("✏️ Escribi el nombre de la nueva categoria:", reply_markup=back_kb("adm_prod_cat"))
 §elif data == "del_cat":
 §§kb = [[InlineKeyboardButton(f"🗑️ {c}", callback_data=f"del_cat_{c}")] for c in DATA["categorias"]]
 §§kb.append([InlineKeyboardButton("⬅️ Volver", callback_data="adm_prod_cat")])
@@ -432,8 +435,6 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§§DATA["categorias"].remove(cat)
 §§§save()
 §§await query.edit_message_text(f"🗑️ Categoría eliminada: {cat}", reply_markup=back_kb("adm_prod_cat"))
-§§context.user_data["esperando"] = "add_cat"
-§§await query.edit_message_text("📁 Escribi el nombre de la nueva categoria:", reply_markup=back_kb("adm_prod_cat"))
 §elif data == "adm_edit_tasa":
 §§context.user_data["esperando"] = "edit_tasa"
 §§await query.edit_message_text("✏️ Escribi asi:\nMONEDA | Valor en USD\n\nEjemplo:\nUSD | 500\nMXN | 30", reply_markup=back_kb("adm_monedas"))
