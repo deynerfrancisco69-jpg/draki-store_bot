@@ -17,7 +17,7 @@ def load():
 §§with open(DATA_FILE) as f:
 §§§return json.load(f)
 §except:
-§§return {"categorias": ["Cuentas", "Recargas", "Juegos"], "productos": {"1": {"nombre": "Netflix 1 Mes", "categoria": "Cuentas", "precio": 3500, "desc": "Cuenta completa", "stock": 10}}, "users": {}, "moneda": "CRC", "whatsapp": "https://wa.me/50664699145", "canal": "https://t.me/draki_store", "pago_movil": "BCR - SINPE Movil: 64699145", "pedidos": [], "recargas": [], "cupones": {"DRAKI10": 10}, "tasas": {"UDS": 1, "CRC": 500, "MXN": 30}, "vip_config": [{"nombre": "Comun", "min_recarga_mxn": 0, "descuento": 0}, {"nombre": "Plata", "min_recarga_mxn": 100, "descuento": 5}, {"nombre": "Oro", "min_recarga_mxn": 500, "descuento": 10}, {"nombre": "Diamante", "min_recarga_mxn": 1000, "descuento": 15}], "ref_config": {"recompensa_crc": 500, "referidos_necesarios": 3}, "config": {"soporte_txt": "Escribinos, te respondemos rapido.", "sobre_txt": "Draki Store - Tienda digital rapida y segura.", "recarga_min_crc": 1000, "binance_txt": "Binance Pay ID: TU_ID_BINANCE\nRed: USDT\nEnvia y manda comprobante.", "spei_txt": "SPEI / Transferencia MXN\nBanco: TU_BANCO\nCLABE: TU_CLABE\nTitular: TU_NOMBRE\nMinimo: 50 MXN"}}
+§§return {"categorias": ["Cuentas", "Recargas", "Juegos"], "productos": {"1": {"nombre": "Netflix 1 Mes", "categoria": "Cuentas", "precio": 3500, "desc": "Cuenta completa", "stock": 10}}, "users": {}, "moneda": "USD", "whatsapp": "https://wa.me/50664699145", "canal": "https://t.me/draki_store", "pago_movil": "BCR - SINPE Movil: 64699145", "pedidos": [], "recargas": [], "cupones": {"DRAKI10": 10}, "tasas": {"USD": 1, "CRC": 500, "MXN": 30}, "vip_config": [{"nombre": "Comun", "min_recarga_mxn": 0, "descuento": 0}, {"nombre": "Plata", "min_recarga_mxn": 100, "descuento": 5}, {"nombre": "Oro", "min_recarga_mxn": 500, "descuento": 10}, {"nombre": "Diamante", "min_recarga_mxn": 1000, "descuento": 15}], "ref_config": {"recompensa_crc": 500, "referidos_necesarios": 3}, "config": {"soporte_txt": "Escribinos, te respondemos rapido.", "sobre_txt": "Draki Store - Tienda digital rapida y segura.", "recarga_min_crc": 1000, "binance_txt": "Binance Pay ID: TU_ID_BINANCE\nRed: USDT\nEnvia y manda comprobante.", "spei_txt": "SPEI / Transferencia MXN\nBanco: TU_BANCO\nCLABE: TU_CLABE\nTitular: TU_NOMBRE\nMinimo: 50 MXN"}}
 def save():
 §tmp = DATA_FILE + ".tmp"
 §with open(tmp, "w") as f:
@@ -425,10 +425,10 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§await query.edit_message_text("📁 Escribi el nombre de la nueva categoria:", reply_markup=back_kb("adm_prod_cat"))
 §elif data == "adm_edit_tasa":
 §§context.user_data["esperando"] = "edit_tasa"
-§§await query.edit_message_text("✏️ Escribi asi:\nMONEDA | VALOR_CRC\n\nEjemplo:\nUSD | 500\nMXN | 30", reply_markup=back_kb("adm_monedas"))
+§§await query.edit_message_text("✏️ Escribi asi:\nMONEDA | VALOR_EN_USD\n\nEjemplo:\nUSD | 500\nMXN | 30", reply_markup=back_kb("adm_monedas"))
 §elif data == "adm_add_moneda":
 §§context.user_data["esperando"] = "add_moneda"
-§§await query.edit_message_text("➕ Escribi asi:\nMONEDA | VALOR_CRC\n\nEjemplo:\nEUR | 550", reply_markup=back_kb("adm_monedas"))
+§§await query.edit_message_text("➕ Escribi asi:\nMONEDA | VALOR_EN_USD\n\nEjemplo:\nEUR | 550", reply_markup=back_kb("adm_monedas"))
 §elif data == "adm_del_moneda":
 §§context.user_data["esperando"] = "del_moneda"
 §§await query.edit_message_text("🗑️ Escribi la moneda a eliminar, ejemplo: EUR", reply_markup=back_kb("adm_monedas"))
