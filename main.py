@@ -70,7 +70,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 §§§u["referred_by"] = ref_id
 §§§save()
 §save()
-§txt = f"👋 Hola {user.first_name}!\n\nBienvenido a *Draki Store* 🛍️\nSaldo: {u.get('saldo', 0)} CRC\nMoneda: {u.get('moneda', 'CRC')}"
+§txt = f"👋 Hola {user.first_name}!\n\nBienvenido a *Draki Store* 🛍️\nSaldo: {u.get('saldo', 0)} CRC\nMoneda: {u.get('moneda', 'USD')}"
 §if update.message:
 §§await update.message.reply_text(txt, reply_markup=main_menu(user.id), parse_mode="Markdown")
 §elif update.callback_query:
@@ -100,7 +100,7 @@ async def show_prod(update, query, pid):
 §§await query.answer("No encontrado")
 §§return
 §u = get_user(query.from_user.id)
-§m = u.get("moneda", "CRC")
+§m = u.get("moneda", "USD")
 §pr = precio_en_moneda(p["precio"], m)
 §vip = get_vip(u)
 §pr_final = round(pr * (1 - vip["descuento"] / 100), 2) if vip["descuento"] else pr
@@ -109,7 +109,7 @@ async def show_prod(update, query, pid):
 §await query.edit_message_text(txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
 async def show_carrito(update, query):
 §u = get_user(query.from_user.id)
-§m = u.get("moneda", "CRC")
+§m = u.get("moneda", "USD")
 §cart = u.get("carrito", [])
 §if not cart:
 §§await query.edit_message_text("🛒 Carrito vacio.", reply_markup=back_kb())
