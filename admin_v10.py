@@ -2301,7 +2301,7 @@ async def private(s, user, action):
     balance = funds(d, code, rates)
 
     intro = (
-        "🧪 Solicitud de saldo · saldo\n"
+        "➕ Solicitud de saldo\n"
         f"💰 Saldo: {balance} {code}\n"
     )
 
@@ -2826,7 +2826,7 @@ async def decide(s, key, op):
             s,
             "sendMessage",
             chat_id=ADMIN_ID,
-            text="🧪 " + text
+            text="➕ " + text
         )
 
     except RuntimeError:
