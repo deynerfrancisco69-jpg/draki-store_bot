@@ -2612,10 +2612,15 @@ async def private(s, user, action):
                 "Última: " + stamp(last) + "\n"
             )
 
+               from time import monotonic
+        global amount_until
+        amount_until = monotonic() + 180
+
         intro += (
-            f"\nElige el importe en {code}.\n"
-            "Ejemplo: /150\n"
-            "No envies comprobantes falso."
+            f"\n💵 Escribe el importe en {code}.\n"
+            "Ejemplo: 150\n\n"
+            "⏳ Tienes 3 minutos.\n"
+            "No envies comprobantes falsos."
         )
 
     return (
