@@ -2043,7 +2043,7 @@ async def screen(session, user, action):
     if action == "wallet":
         botones = botones + [
             (
-                "🧪 Solicitar saldo · Demo",
+                "Solicitar saldo",
                 "vista:inicio"
             )
         ]
@@ -2104,9 +2104,22 @@ async def handle(session, update):
         ("❌ Salir", "vista:fin")
     ]
 
-    bancos = {
-        "vista:a": "Transferencia SPEI · DEMO-A",
-        "vista:b": "Binance · DEMO-B"
+        bancos = {
+        "vista:a": "🏦 Binance Pay",
+        "vista:b": "🏦 Tranferencia SPEI"
+    }
+
+    ejemplos = {
+        "vista:a": (
+            "👤 Titular: Suarez A\n"
+            "🔢 Cuenta UID: 1218754647\n"
+            "📝 Referencia: AM"
+        ),
+        "vista:b": (
+            "👤 Titular: Suarez\n"
+            "🔢 Cuenta: 646180401630780123\n"
+            "📝 Referencia: AM"
+        )
     }
 
     if raw == "/recargar" or boton == "vista:inicio":
@@ -2170,16 +2183,6 @@ async def handle(session, update):
                 bancos[boton]
             )
 
-            texto = (
-                bancos[boton]
-                + "\n\n💰 ¿Cuánto quieres recargar en "
-                + moneda
-                + "?\n\nMínimo: "
-                + minimo
-                + "\nSolo escribe el número."
-                + "\n\n⏳ Tienes 3 minutos."
-            )
-
     elif boton == "vista:fin":
 
         texto = (
@@ -2190,6 +2193,18 @@ async def handle(session, update):
         opciones = [
             ("💰 Mi saldo", "wallet")
         ]
+                    texto = (
+                f"{bancos[boton]}\n"
+                "━━━━━━━━━━━━━━━━\n\n"
+                f"{ejemplos[boton]}\n"
+                f"💱 Moneda: {moneda}\n\n"
+                "━━━━━━━━━━━━━━━━\n\n"
+                "💰 ¿Cuánto deseas recargar?\n\n"
+                f"📥 Mínimo: {minimo}\n"
+                "✏️ Escribe únicamente el importe.\n\n"
+                "⏳ Tienes 3 minutos.\n"
+                "⚠️ No enviar comprobantes falsos."
+            )
 
     elif uid in ensayos:
 
