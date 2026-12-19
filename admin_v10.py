@@ -722,7 +722,7 @@ async def store(s):
             m.get("pos", i+1)
         )
 
-      lab = (
+    lab = (
         '<article>'
         '<a href="?p=lab_requests">'
         '💰 Solicitudes de saldo · Saldo'
@@ -1369,7 +1369,7 @@ async def dashboard(s, p, n):
     if p == "home":
         body = await summary(s)
 
-        elif p == S:
+    elif p == S:
         body = await store(s)
 
     elif p == PAGE:
@@ -1626,7 +1626,7 @@ async def change(req, s):
 
     # CONFIGURACIÓN DE TIENDA
 
-     if p == PAGE:
+    if p == PAGE:
 
         await decide(s, key, op)
 
