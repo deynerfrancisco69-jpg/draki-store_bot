@@ -1874,30 +1874,59 @@ async def handle(session, update):
         ""
     ).strip()
 
-     # COMANDO PRIVADO DEL ADMINISTRADOR
+         # COMANDO PRIVADO DEL ADMINISTRADOR
+    from time import monotonic
+    import re
+
+    cb = update.get("callback_query") or {}
+
+    if cb.get("from", {}).get("id") == ADMIN:
+        admin_web.amount_until = 0
 
     if (
         user.get("id") == ADMIN
         and chat.get("id") == ADMIN
         and chat.get("type") == "private"
-        and text.split()[:1] == ["/saldo"]
+        and text
     ):
 
-        result, buttons = await admin_web.screen(
-            session,
-            user,
-            "lab:set:" + text[7:].strip()
+        waiting = monotonic() < getattr(
+            admin_web,
+            "amount_until",
+            0
         )
 
-        await tg(
-            session,
-            "sendMessage",
-            chat_id=ADMIN,
-            text=result,
-            reply_markup=keyboard(buttons)
-        )
+        admin_web.amount_until = 0
 
-        return
+        if text.split()[0] == "/saldo":
+            raw = text[6:].strip()
+
+        elif waiting and re.fullmatch(
+            r"[0-9]+([.,][0-9]+)?",
+            text
+        ):
+            raw = text
+
+        else:
+            raw = None
+
+        if raw is not None:
+
+            result, buttons = await admin_web.screen(
+                session,
+                user,
+                "lab:set:" + raw
+            )
+
+            await tg(
+                session,
+                "sendMessage",
+                chat_id=ADMIN,
+                text=result,
+                reply_markup=keyboard(buttons)
+            )
+
+            return
 
     if (
         text == "/panel"
