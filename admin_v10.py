@@ -652,8 +652,86 @@ async def store(s):
 
         body += "</details><br>"
 
+       methods = c.get("demo_methods") or []
+
+    fields = field(
+        "demo_note",
+        "Aviso personalizado",
+        c.get("demo_note"),
+        240,
+        True
+    )
+
+    for i in range(2):
+
+        m = methods[i] if i < len(methods) else {}
+        k = f"demo{i}_"
+
+        fields += f"<h3>Método {i + 1}</h3>"
+
+        fields += field(
+            k+"name",
+            "Nombre",
+            m.get("name"),
+            30
+        )
+
+        fields += field(
+            k+"logo",
+            "Logo de Cloudinary (opcional)",
+            m.get("logo"),
+            400
+        )
+
+        fields += field(
+            k+"ref",
+            "Referencia",
+            m.get("ref"),
+            40
+        )
+
+        fields += field(
+            k+"info",
+            "Instrucciones para recargar",
+            m.get("info"),
+            600,
+            True
+        )
+
+        fields += choose(
+            k+"on",
+            "Estado",
+            [
+                ("1", "Activo"),
+                ("0", "Inactivo")
+            ],
+            int(m.get("on", False))
+        )
+
+        fields += choose(
+            k+"pos",
+            "Posición",
+            [
+                (1, "Primero"),
+                (2, "Segundo")
+            ],
+            m.get("pos", i+1)
+        )
+
+    demo = box(
+        "Solicitar saldo",
+        "Dos métodos ",
+        form(
+            S,
+            1,
+            fields,
+            "Guardar métodos",
+            "demo"
+        )
+    )
+
     return (
-        "<article>"
+        demo + "<article>"
         + form(S, 1, body)
         + "</article>"
     )
@@ -1533,6 +1611,52 @@ async def change(req, s):
 
 
     # CONFIGURACIÓN DE TIENDA
+
+    if p == S and op == "demo":
+
+        methods = []
+
+        for i in range(2):
+
+            k = f"demo{i}_"
+
+            logo = val(k+"logo", 400) or ""
+
+            check(
+                not logo or re.fullmatch(
+                    r"https://res\.cloudinary\.com/[\w-]+/image/upload/[\w./,-]+",
+                    logo
+                ),
+                "Usa un logo de Cloudinary válido."
+            )
+
+            pos = d.get(k+"pos")
+
+            check(
+                pos in ("1", "2"),
+                "Revisa la posición."
+            )
+
+            methods.append({
+                "name": val(k+"name", 30, True),
+                "logo": logo,
+                "ref": val(k+"ref", 40, True),
+                "info": val(k+"info", 600, True),
+                "on": d.get(k+"on") == "1",
+                "pos": int(pos)
+            })
+
+        check(
+            methods[0]["pos"] != methods[1]["pos"],
+            "Elige un método primero y el otro segundo."
+        )
+
+        await save(s, {
+            "demo_methods": methods,
+            "demo_note": val("demo_note", 240) or ""
+        })
+
+        return v.redirect(S)
 
     if p == S and op == "save":
 
