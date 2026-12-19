@@ -2643,7 +2643,7 @@ async def private(s, user, action):
             msg = d.get("auto_text", {}).get(pid, "").strip()
             if not msg:
                 raise ValueError("Falta configurar la entrega automática.")
-                        queue = units(d, pid)
+            queue = units(d, pid)
             order["delivery"] = msg if queue is None else queue[0]
 
         log.insert(0, order)
