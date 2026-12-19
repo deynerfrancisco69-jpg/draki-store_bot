@@ -399,7 +399,7 @@ def page(body):
             "Cache-Control": "no-store",
 
             "Referrer-Policy":
-                "no-referrer",
+                "same-origin",
 
             "Content-Security-Policy": (
                 "default-src 'none'; "
