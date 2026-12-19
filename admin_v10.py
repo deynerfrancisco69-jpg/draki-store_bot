@@ -652,7 +652,7 @@ async def store(s):
 
         body += "</details><br>"
 
-       methods = c.get("demo_methods") or []
+    methods = c.get("demo_methods") or []
 
     fields = field(
         "demo_note",
