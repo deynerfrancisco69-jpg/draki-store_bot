@@ -1068,6 +1068,14 @@ async def screen(session, user, action):
         rates
     )
 
+    if uid == ADMIN and action in ("home", "wallet"):
+        try:
+            _, data = await admin_web.read(session)
+            amount = admin_web.funds(data, target, rates)
+            balance = f"Saldo: {amount} {target}"
+            except (RuntimeError, ValueError):
+            balance = "Saldo no disponible"
+
     total = money(
         profile["total_recharged"],
         source,
