@@ -1474,7 +1474,7 @@ async def screen(session, user, action):
     ):
         product_id = action[5:]
 
-               buttons = [
+        buttons = [
             (
                 "🛒 compra",
                 f"lab:item:{product_id}"
@@ -1583,7 +1583,7 @@ async def screen(session, user, action):
         or action.startswith("s:")
     )
 
-      if action.startswith("lab:"):
+    if action.startswith("lab:"):
         return await admin_web.screen(session, user, action)
 
     if owner and not closed and action.startswith("demo:"):
