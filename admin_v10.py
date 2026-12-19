@@ -49,7 +49,7 @@ pages = {
     P: "Productos",
     C: "Categorías",
     U: "Usuarios",
-    T: "Pedidos de",
+    T: "Pedidos anteriores",
     F: "Monedas",
     A: "Integraciones",
     S: "Tienda y soporte"
@@ -57,7 +57,7 @@ pages = {
 
 PAGE = "lab_requests"
 
-pages[PAGE] = "💰 Solicitudes de saldo"
+pages[PAGE] = "📦 Pedidos y solicitudes"
 
 v.pages = pages
 
@@ -998,7 +998,7 @@ async def product_query(request, handler):
     if (
         request.method != "GET"
         or request.path != "/admin"
-        or request.query.get("p") != P
+        or request.query.get("p") not in (P, PAGE)
     ):
         return await handler(request)
 
@@ -1310,6 +1310,43 @@ async def listing(s, p, n):
                 cats,
                 coins
             )
+
+            if p == P:
+
+                pid = str(r["id"])
+
+                size, lo, hi, qs = data.get(
+                    "rules", {}
+                ).get(pid, [1, 1, 1, []])
+
+                body += form(
+                    P,
+                    pid,
+                    field(
+                        "pack",
+                        "Unidades por paquete",
+                        size
+                    )
+                    + field(
+                        "lo",
+                        "Cantidad mínima",
+                        lo
+                    )
+                    + field(
+                        "hi",
+                        "Cantidad máxima",
+                        hi
+                    )
+                    + field(
+                        "qs",
+                        "Preguntas (una por línea)",
+                        "\n".join(qs),
+                        400,
+                        True
+                    ),
+                    "Guardar opciones",
+                    "rules"
+                )
 
             if p == P and r["delivery_type"] == "automatic":
                 pid = str(r["id"])
@@ -1654,6 +1691,42 @@ async def change(req, s):
             "Volver</a></article>"
         )
 
+    if p == P and op == "rules":
+
+        check(digits(key), "Producto inválido.")
+
+        size, lo, hi = [
+            int(val(k, 9, True))
+            for k in ("pack", "lo", "hi")
+        ]
+
+        check(
+            0 < size <= lo <= hi
+            and lo % size == hi % size == 0,
+            "Revisa los múltiplos."
+        )
+
+        qs = [
+            z.strip()
+            for z in (val("qs", 400) or "").splitlines()
+            if z.strip()
+        ]
+
+        check(
+            len(qs) <= 4,
+            "Máximo 4 preguntas."
+        )
+
+        rev, data = await read(s)
+
+        data.setdefault(
+            "rules", {}
+        )[key] = [size, lo, hi, qs]
+
+        await write(s, rev, data)
+
+        return v.redirect(P)
+
     if p == P and op == "auto_text":
         check(digits(key), "Producto inválido.")
         rev, data = await read(s)
@@ -1665,14 +1738,14 @@ async def change(req, s):
 
     if p == PAGE:
 
-        await decide(
+        response = await decide(
             s,
             key,
             op,
             d.get("delivery", "")
         )
 
-        return v.redirect(PAGE)
+        return response if response is not None else v.redirect(PAGE)
 
     if p == S and op in ("lab_yes", "lab_no"):
 
@@ -2358,7 +2431,7 @@ async def private(s, user, action):
         s,
         "profiles",
         telegram_id=f"eq.{ADMIN_ID}",
-        select="display_currency,username",
+        select="display_currency,username,language",
         limit="1"
     )
 
@@ -2418,6 +2491,13 @@ async def private(s, user, action):
 
     if action == "lab:restore:" + str(rev):
 
+        check(
+            not any(
+                x["status"] in ("Por entregar", "Enviando")
+                for x in log
+            ),
+            "Resuelve primero los pedidos pendientes."
+        )
         d["used"] = {}
 
         await write(s, rev, d)
@@ -2427,421 +2507,685 @@ async def private(s, user, action):
             HOME
         )
 
-    # HISTORIAL
+    global draft
 
-    if action == "lab:history":
+    def tr(es, en, pt):
+        return {
+            "en": en,
+            "pt": pt
+        }.get(profile.get("language"), es)
 
-        lines = [
-            x["name"][:32] + " · " + stamp(x)
-            for x in log[:15]
-        ]
+    back = [
+        (
+            tr("❌ Cancelar", "❌ Cancel", "❌ Cancelar"),
+            "lab:cancel"
+        )
+    ]
 
-        return (
-            intro + "\n".join(
-                lines or ["Sin movimientos."]
-            ),
-            HOME + [
-                (
-                    "Restaurar stock",
-                    "lab:resetstock"
-                )
-            ]
+    menu = [
+        (
+            tr("📜 Historial", "📜 History", "📜 Histórico"),
+            "lab:history"
+        ),
+        (
+            tr("💰 Mi saldo", "💰 Balance", "💰 Saldo"),
+            "wallet"
+        )
+    ]
+
+    m = action if isinstance(action, dict) else {}
+    a = "input" if m else action
+    t = m.get("text", "").strip()
+
+    if not (a == "input" or a.startswith("lab:ok:")):
+        draft = {}
+
+    if m or a.startswith("lab:ok:"):
+        check(
+            v.clock() < draft.get("until", 0),
+            "Operación vencida."
         )
 
-    # SOLICITAR IMPORTE PERSONALIZADO
+    if a == "lab:cancel":
+        return "Operación cancelada.", menu
 
-    if action.startswith("lab:set:") and not pending:
+    # HISTORIAL
 
-        raw = action[8:].strip().replace(",", ".")
+    if a.startswith("lab:history"):
 
-        places = int(rates[code]["decimals"])
+        k = (
+            int(a.split(":")[2])
+            if re.fullmatch(r"lab:history:\d{1,6}", a)
+            else 0
+        )
 
-        if (
-            not re.fullmatch(
+        links = [
+            ("💰 Mi saldo", "wallet"),
+            ("↻ Restaurar stock", "lab:resetstock")
+        ]
+
+        if k:
+            links.append(
+                ("⬅️ Anterior", f"lab:history:{k-1}")
+            )
+
+        if k + 1 < len(log):
+            links.append(
+                ("Siguiente ➡️", f"lab:history:{k+1}")
+            )
+
+        return (
+            detail(log[k])
+            if k < len(log)
+            else "Sin movimientos."
+        ), links
+
+    # SOLICITAR SALDO
+
+    if a == "lab:view":
+
+        if pending:
+            return detail(pending), menu
+
+        draft = dict(
+            step="amount",
+            until=v.clock() + 180
+        )
+
+        return (
+            f"💰 {balance} {code}\n"
+            + tr(
+                "Escribe el importe.",
+                "Enter the amount.",
+                "Digite o valor."
+            )
+        ), back + menu
+
+    if (
+        a.startswith("lab:set:")
+        or (m and draft.get("step") == "amount")
+    ):
+
+        raw = (
+            a[8:] if not m else t
+        ).strip().replace(",", ".")
+
+        check(
+            not pending,
+            "Ya hay una solicitud pendiente."
+        )
+
+        check(
+            re.fullmatch(
                 r"[0-9]{1,10}(\.[0-9]+)?",
                 raw
             )
-            or len(raw.partition(".")[2]) > places
-            or Decimal(raw) <= 0
-        ):
-            raise ValueError(
-                f"Usa un monto positivo en {code}, "
-                f"hasta {places} decimales."
-            )
-
-        pending = dict(
-            base,
-            name="Solicitud",
-            status="Pendiente",
-            amount=f"{Decimal(raw):.{places}f}"
+            and len(raw.partition(".")[2])
+            <= int(rates[code]["decimals"])
+            and Decimal(raw) > 0,
+            "Importe inválido."
         )
 
-        log.insert(0, pending)
-
-        await write(s, rev, d)
-
-    # PRODUCTOS DEL CATÁLOGO
-
-    if action.startswith(
-        ("lab:item:", "lab:ok:")
-    ):
-
-        parts = action.split(":")
-
-        if (
-            len(parts) not in (3, 4)
-            or not re.fullmatch(
-                "[0-9]{1,19}",
-                parts[2]
-            )
-        ):
-            raise ValueError(
-                "Abre el producto de nuevo."
-            )
-
-        pid = parts[2]
-
-        rows = await api(
-            s,
-            "products",
-            id="eq." + pid,
-            active="eq.true",
-            select=(
-                "name_es,price,currency,stock,"
-                "category_id,delivery_type"
-            )
-        )
-
-        if not rows:
-            raise ValueError(
-                "Producto no disponible."
-            )
-
-        p = rows[0]
-
-        categories = await api(
-            s,
-            "categories",
-            id="eq." + str(p["category_id"]),
-            active="eq.true",
-            select="id"
-        )
-
-        if not categories:
-            raise ValueError(
-                "Categoría no disponible."
-            )
-
-        used = d["used"].get(pid, 0)
-
-        stock = available(d, pid, p)
-
-        if stock <= 0:
-            raise ValueError(
-                "Agotado."
-            )
-
-        cost = convert(
-            p["price"],
-            p["currency"],
-            code,
-            rates
-        )
-
-        if cost <= 0:
-            raise ValueError(
-                "Revisa el precio del producto."
-            )
-
-        name = p["name_es"][:100]
-
-        mode = p["delivery_type"]
-
-        quote = (
-            rev,
-            pid,
-            name,
-            mode,
-            stock,
-            code,
-            cost,
-            balance
-        )
-
-        token = sha256(
-            str(quote).encode()
-        ).hexdigest()[:16]
-
-        msg = (
-            "🧪 Compra\n\n"
-            f"🛍️ {name}\n"
-            f"💵 Precio: {cost} {code}\n"
-            f"📦 Stock: {stock}\n"
-            f"💰 Saldo: {balance} {code}"
-        )
-
-        if balance < cost:
-
-            return (
-                msg + "\n\n❌ Saldo insuficiente.",
-                [
-                    (
-                        "➕ Solicitar saldo",
-                        "lab:view"
-                    ),
-                    ("⬅️ Volver", "item:" + pid)
-                ]
-            )
-
-        if parts[1] != "ok" or parts[-1] != token:
-
-            if parts[1] == "ok":
-                msg += (
-                    "\nConfirmación vencida. "
-                    "Revisa el historial antes "
-                    "de repetir."
-                )
-
-            return (
-                msg,
-                [
-                    (
-                        "✅ Confirmar",
-                        f"lab:ok:{pid}:{token}"
-                    ),
-                    (
-                        "❌ Cancelar",
-                        "item:" + pid
-                    )
-                ]
-            )
-
-        remaining = balance - cost
-
-        d.update(
-            balance=str(remaining),
-            currency=code
-        )
-
-        d["used"][pid] = used + 1
-
-        manual = mode == "manual"
-
-        order = dict(
-            base,
-            name=name,
-            amount=str(cost),
-            product=pid,
-            status=(
-                "Por entregar"
-                if manual
-                else "Entregado"
-            )
-        )
-
-        if not manual:
-            msg = d.get("auto_text", {}).get(pid, "").strip()
-            if not msg:
-                raise ValueError("Falta configurar la entrega automática.")
-            queue = units(d, pid)
-            order["delivery"] = msg if queue is None else queue[0]
-
-        log.insert(0, order)
-
-        await write(s, rev, d)
-
-        result = (
-            "Entrega manual pendiente"
-            if manual
-            else "Entrega automática\n" + order["delivery"]
+        draft = dict(
+            step="proof",
+            amount=raw,
+            code=code,
+            until=v.clock() + 300
         )
 
         return (
-            f"🧪 Pedido #{rev+1}\n"
-            f"🛍️ {name}\n"
-            f"💰 Saldo restante: "
-            f"{remaining} {code}\n"
-            f"📦 Stock: {stock-1}\n"
-            f"🚚 {result}",
-            HOME
+            f"📎 {raw} {code}\n"
+            + tr(
+                "Adjunta foto o PDF.",
+                "Attach photo or PDF.",
+                "Envie foto ou PDF."
+            )
+            + "\nMáximo 5 MB."
+        ), back
+
+    # RECIBIR COMPROBANTE
+
+    if m and draft.get("step") == "proof":
+
+        check(
+            not pending and code == draft["code"],
+            "Revisa tu solicitud."
         )
 
-    # SOLICITUD DE SALDO
+        photos = m.get("photo") or []
 
-    if pending:
-
-        intro += (
-            "\n⏳ " + stamp(pending)
-            + "\nPanel web → Solicitudes de saldo."
+        f = (
+            photos[-1]
+            if photos
+            else m.get("document", {})
         )
 
-    else:
-
-        last = next(
-            (
-                x for x in log
-                if "product" not in x
-            ),
-            None
+        kind = (
+            "image/jpeg"
+            if photos
+            else f.get("mime_type")
         )
 
-        if last:
-            intro += (
-                "Última: " + stamp(last) + "\n"
+        if (
+            kind not in TYPES
+            or not 0 < f.get("file_size", 0) <= LIMIT
+        ):
+            return (
+                "Usa una foto, JPG, PNG o PDF de hasta 5 MB.",
+                back
             )
 
-        from time import monotonic
-        global amount_until
-        amount_until = monotonic() + 180
+        fid = f["file_id"]
 
-        intro += (
-            f"\n💵 Escribe el importe en {code}.\n"
-            "Ejemplo: 150\n\n"
-            "⏳ Tienes 3 minutos.\n"
-            "No envies comprobantes falsos."
+        check(
+            not any(x.get("fid") == fid for x in log),
+            "Archivo ya usado."
         )
 
-    return (
-        intro,
-        [
-            (
-                "📜 Historial",
-                "lab:history"
-            ),
-            ("🛍️ Catálogo", "shop")
-        ] + HOME
+        await receipt(s, fid, kind)
+
+        x = dict(
+            base,
+            name="Solicitud",
+            amount=draft["amount"],
+            status="Pendiente",
+            fid=fid,
+            mime=kind
+        )
+
+        log.insert(0, x)
+
+        await write(s, rev, d)
+
+        draft = {}
+
+        return detail(x), menu
+
+    # PRODUCTOS
+
+    if a.startswith("lab:item:"):
+
+        draft = dict(
+            pid=a[9:],
+            answers=[],
+            until=v.clock() + 300,
+            rev=rev
+        )
+
+    b = draft
+
+    check(
+        b.get("pid") and b.get("rev") == rev,
+        "Abre el producto de nuevo."
     )
 
-    # PANEL DE SOLICITUDES V11.3
+    pid = b["pid"]
+
+    check(
+        re.fullmatch("[0-9]{1,19}", pid),
+        "Producto inválido."
+    )
+
+    rows = await api(
+        s,
+        P,
+        id="eq." + pid,
+        active="eq.true",
+        select=(
+            "name_es,price,currency,stock,"
+            "category_id,delivery_type"
+        )
+    )
+
+    check(rows, "Producto no disponible.")
+
+    p = rows[0]
+
+    check(
+        await api(
+            s,
+            C,
+            id="eq." + str(p["category_id"]),
+            active="eq.true",
+            select="id"
+        ),
+        "Categoría no disponible."
+    )
+
+    stock = available(d, pid, p)
+
+    check(stock > 0, "Agotado.")
+
+    pack, low, high, qs = d.get(
+        "rules", {}
+    ).get(pid, [1, 1, 1, []])
+
+    top = min(high, stock * pack)
+
+    check(
+        top >= low,
+        "Stock inferior al mínimo."
+    )
+
+    # CANTIDADES
+
+    if m and b.get("step") == "qty":
+
+        if (
+            not re.fullmatch("[0-9]{1,9}", t)
+            or not low <= int(t) <= top
+            or int(t) % pack
+        ):
+            return (
+                f"Usa múltiplos de {pack} "
+                f"entre {low} y {top}.",
+                back
+            )
+
+        b["qty"] = int(t)
+
+    elif m and b.get("step") == "answer":
+
+        if not 1 <= len(t) <= 120:
+            return "Escribe de 1 a 120 caracteres.", back
+
+        b["answers"].append(t)
+
+    if "qty" not in b and low != high:
+
+        b["step"] = "qty"
+
+        return (
+            tr("Cantidad", "Quantity", "Quantidade")
+            + f" ({low}–{top}, ×{pack})"
+        ), back
+
+    qty = b.get("qty", low)
+    n = qty // pack
+
+    check(qty <= top, "Stock insuficiente.")
+
+    # PREGUNTAS
+
+    answers = b["answers"]
+
+    if len(answers) < len(qs):
+        b["step"] = "answer"
+        return qs[len(answers)], back
+
+    # PRECIO TOTAL
+
+    cost = convert(
+        Decimal(str(p["price"])) * n,
+        p["currency"],
+        code,
+        rates
+    )
+
+    check(cost > 0, "Precio inválido.")
+
+    manual = p["delivery_type"] == "manual"
+
+    x = dict(
+        base,
+        name=p["name_es"][:100],
+        product=pid,
+        amount=str(cost),
+        packs=n,
+        qty=qty,
+        answers="\n".join(
+            f"{q} {r}"
+            for q, r in zip(qs, answers)
+        ),
+        status=(
+            "Por entregar"
+            if manual
+            else "Entregado"
+        )
+    )
+
+    summary = (
+        f"🛍️ {x['name']} × {qty}\n"
+        f"{x['answers']}\n"
+        f"📦 {n} × {p['price']} {p['currency']}\n"
+        f"Stock: {stock}\n"
+        f"🚚 {'Manual' if manual else 'Automática'}\n"
+        f"💵 Total: {cost} {code}\n"
+        f"💰 Saldo: {balance} {code}"
+    )
+
+    if cost > balance:
+
+        draft = {}
+
+        return (
+            summary + "\n❌ Saldo insuficiente.",
+            [
+                ("➕ Solicitar saldo", "lab:view")
+            ] + menu
+        )
+
+    # ENTREGA AUTOMÁTICA
+
+    if not manual:
+
+        queue = units(d, pid)
+
+        msg = d.get(
+            "auto_text", {}
+        ).get(pid, "").strip()
+
+        if queue is not None:
+            msg = "\n".join(queue[:n])
+
+        check(
+            0 < len(msg) <= 1500,
+            "Revisa la entrega o reduce la cantidad."
+        )
+
+        x["delivery"] = msg
+
+    # CONFIRMACIÓN
+
+    token = "lab:ok:" + sha256(
+        str(
+            (pid, rev, summary, b["until"])
+        ).encode()
+    ).hexdigest()[:24]
+
+    if not a.startswith("lab:ok:"):
+
+        b["step"] = "confirm"
+
+        return (
+            summary
+            + f"\n💰 Quedarán {balance-cost} {code}",
+            [
+                (
+                    tr(
+                        "✅ Confirmar",
+                        "✅ Confirm",
+                        "✅ Confirmar"
+                    ),
+                    token
+                )
+            ] + back
+        )
+
+    check(
+        a == token
+        and b["step"] == "confirm"
+        and v.clock() < b["until"],
+        "Confirmación vencida."
+    )
+
+    d.update(
+        balance=str(balance - cost),
+        currency=code
+    )
+
+    d["used"][pid] = d["used"].get(pid, 0) + n
+
+    log.insert(0, x)
+
+    await write(s, rev, d)
+
+    draft = {}
+
+    return (
+        detail(x)
+        + f"\n💰 Saldo: {balance-cost} {code}"
+        + f"\n📦 Stock: {stock-n}"
+    ), menu
+
+
+# CONFIGURACIÓN DE COMPROBANTES
+
+draft = {}
+
+LIMIT = 5 * 1024 * 1024
+
+TYPES = {
+    "image/jpeg": b"\xff\xd8\xff",
+    "image/png": b"\x89PNG\r\n\x1a\n",
+    "application/pdf": b"%PDF-"
+}
+
+
+def detail(x):
+
+    return "\n".join(
+        filter(
+            None,
+            [
+                stamp(x),
+                x["date"],
+                (
+                    x["name"] + " × "
+                    + str(x.get("qty", 1))
+                    if "product" in x
+                    else "Solicitud"
+                ),
+                x.get("answers"),
+                x.get("reason"),
+                (
+                    x.get("delivery")
+                    if x["status"] == "Entregado"
+                    else ""
+                )
+            ]
+        )
+    )
+
+
+async def receipt(s, fid, kind):
+
+    import os
+
+    info = (
+        await send(s, "getFile", file_id=fid)
+    )["result"]
+
+    path = info["file_path"]
+
+    check(
+        re.fullmatch(r"[\w./-]+", path)
+        and ".." not in path,
+        "Archivo inválido."
+    )
+
+    buf = bytearray()
+
+    try:
+
+        url = (
+            "https://api.telegram.org/file/bot"
+            + os.environ["BOT_TOKEN"]
+            + "/"
+            + path
+        )
+
+        async with s.get(
+            url,
+            allow_redirects=False,
+            timeout=15
+        ) as resp:
+
+            check(
+                resp.status == 200,
+                "Archivo no disponible."
+            )
+
+            async for part in resp.content.iter_chunked(65536):
+
+                buf.extend(part)
+
+                check(
+                    len(buf) <= LIMIT,
+                    "Archivo demasiado grande."
+                )
+
+    except Exception:
+        raise ValueError(
+            "No se pudo abrir el comprobante."
+        ) from None
+
+    check(
+        kind in TYPES and buf.startswith(TYPES[kind]),
+        "Formato inválido."
+    )
+
+    return web.Response(
+        body=bytes(buf),
+        content_type=kind,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+            "Content-Disposition": "inline"
+        }
+    )
+
+
+# PANEL DE PEDIDOS Y SOLICITUDES
 
 async def panel(s, form, n):
 
     _, d = await read(s)
 
-    page, section = divmod(n, 4)
+    q = _product_query.get() or {}
 
-    filters = [
-        "Historial",
-        "Pendiente",
-        "Aprobada",
-        "Rechazada"
+    term = q.get("q", "")[:80].casefold()
+    state = q.get("state", "")
+
+    rows = [
+        x for x in d["log"]
+        if (not state or x["status"] == state)
+        and term in detail(x).casefold()
     ]
 
-    items = sorted(
-        d["log"],
-        key=lambda x: x["status"] not in (
-            "Pendiente",
-            "Por entregar"
+    html = (
+        f'<form><input type="hidden" '
+        f'name="p" value="{PAGE}">'
+    )
+
+    html += field(
+        "q",
+        "Buscar pedido o solicitud",
+        term
+    )
+
+    opts = [
+        ("", "Todos")
+    ] + [
+        (z, z)
+        for z in sorted(
+            {x["status"] for x in d["log"]}
         )
+    ]
+
+    html += choose(
+        "state",
+        "Estado",
+        opts,
+        state
     )
 
-    body = (
-        "<p>🧪 seccion privada · "
-        "Hora de Costa Rica</p>"
-    )
+    html += "<button>Buscar</button></form>"
 
-    body += " · ".join(
-        f'<a href="?p={PAGE}&amp;n={i}">'
-        f'{label}</a>'
-        for i, label in enumerate([
-            "Historial",
-            "Pendientes",
-            "Aprobadas",
-            "Rechazadas"
-        ])
-    )
+    for x in rows[n*12:n*12+12]:
 
-    if section:
+        def btn(title, op, content=""):
+            return form(
+                PAGE,
+                x["id"],
+                content,
+                title,
+                op
+            )
 
-        items = [
-            x for x in items
-            if x["status"] == filters[section]
-        ]
-
-    body += (
-        f"<h2>{filters[section]} "
-        f"({len(items)})</h2>"
-    )
-
-    for x in items[page*12:page*12+12]:
-
-        who = f"{x['user']} · ID {x['uid']}"
-
-        body += (
+        html += (
             "<article>"
-            f"<b>{escape(x['name'])} · "
-            f"{escape(stamp(x))}</b>"
-            f"<p>👤 {escape(who)}</p>"
-            f"<small>📅 {escape(x['date'])}</small>"
+            "<pre style='white-space:pre-wrap'>"
+            + e(detail(x))
+            + "</pre>"
         )
+
+        if x.get("fid"):
+            html += btn(
+                "📎 Ver comprobante",
+                "proof"
+            )
 
         if x["status"] == "Pendiente":
 
-            body += form(
-                PAGE,
-                x["id"],
-                "",
-                "✅ Aprobar",
-                "yes"
-            )
+            if x.get("fid"):
+                html += btn(
+                    "✅ Aprobar",
+                    "yes"
+                )
 
-            body += form(
-                PAGE,
-                x["id"],
-                "",
+            html += btn(
                 "❌ Rechazar",
-                "no"
+                "no",
+                field(
+                    "delivery",
+                    "Motivo",
+                    "",
+                    200
+                )
             )
 
-        elif x["status"] == "Por entregar":
+        if x["status"] == "Por entregar":
 
-            body += form(
-                PAGE,
-                x["id"],
+            html += btn(
+                "📦 Entregar",
+                "deliver",
                 field(
                     "delivery",
                     "Mensaje",
-                    x.get("delivery", ""),
+                    "",
                     1500,
                     True
-                ),
-                "📦 Enviar por Telegram",
-                "deliver"
+                )
             )
 
-        elif x["status"] == "Entregado":
-
-            content = (
-                x.get("delivery")
-                or f"DEMO-{x['id']}"
+            html += btn(
+                "Cancelar y devolver saldo",
+                "refund",
+                field(
+                    "delivery",
+                    "Motivo",
+                    "",
+                    200
+                )
             )
 
-            body += (
-                '<p style="white-space:pre-wrap">'
-                f'{escape(content)}</p>'
+        html += "</article>"
+
+    for j, label in [
+        (n-1, "Anterior"),
+        (n+1, "Siguiente")
+    ]:
+
+        if 0 <= j*12 < len(rows):
+
+            url = urlencode(
+                dict(
+                    p=PAGE,
+                    n=j,
+                    q=term,
+                    state=state
+                )
             )
 
-        
-        body += "</article>"
+            html += (
+                f'<a href="?{e(url)}">'
+                f'{label}</a> '
+            )
 
-    if not items:
-        body += "<p>Sin solicitudes.</p>"
+    return html if rows else html + "Sin resultados."
 
-    if page:
-
-        body += (
-            f'<a href="?p={PAGE}&amp;n={n-4}">'
-            '← Anterior</a> '
-        )
-
-    if len(items) > (page+1)*12:
-
-        body += (
-            f'<a href="?p={PAGE}&amp;n={n+4}">'
-            'Siguiente →</a>'
-        )
-
-    return body
 
 
 async def decide(s, key, op, message=""):
