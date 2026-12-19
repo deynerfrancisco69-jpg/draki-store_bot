@@ -1661,6 +1661,90 @@ async def screen(session, user, action):
         buttons
     )
 
+# DRAKI STORE V8 - GESTIÓN DE APIS
+
+import admin_apis as integrations
+
+screen_v7 = screen
+get_rates_v7 = get_rates
+currencies_action_v7 = currencies_action
+
+
+# TASAS AUTOMÁTICAS OPCIONALES
+
+async def get_rates(session):
+    return await integrations.display_rates(
+        session,
+        get_rates_v7
+    )
+
+
+# ACTUALIZAR INDICADOR DE MONEDAS
+
+async def currencies_action(
+    session,
+    user,
+    action
+):
+    text, buttons = await currencies_action_v7(
+        session,
+        user,
+        action
+    )
+
+    if (
+        user["id"] == ADMIN
+        and action in ["a:4", "c:menu"]
+    ):
+
+        settings = await integrations.read(
+            session,
+            "fx"
+        )
+
+        if settings["enabled"]:
+
+            text = text.replace(
+                "⚙️ Conversión: Manual",
+                "⚙️ Conversión: Automática con respaldo manual"
+            )
+
+            text = text.replace(
+                "🔴 Frankfurter: Desactivada",
+                "🟢 Frankfurter: Habilitada"
+            )
+
+    return text, buttons
+
+
+# PANEL DE INTEGRACIONES
+
+async def screen(session, user, action):
+
+    if (
+        action == "a:8"
+        or action.startswith("api:")
+    ):
+
+        if user["id"] != ADMIN:
+            return await screen_v7(
+                session,
+                user,
+                "home"
+            )
+
+        return await integrations.panel(
+            session,
+            user,
+            action
+        )
+
+    return await screen_v7(
+        session,
+        user,
+        action
+    )
+
 if __name__ == '__main__':
     web.run_app(
         app,
