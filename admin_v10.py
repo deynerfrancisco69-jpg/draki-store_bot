@@ -49,7 +49,7 @@ pages = {
     P: "Productos",
     C: "Categorías",
     U: "Usuarios",
-    T: "Pedidos de prueba",
+    T: "Pedidos de",
     F: "Monedas",
     A: "Integraciones",
     S: "Tienda y soporte"
@@ -841,7 +841,7 @@ def editor(p, r, cats, coins):
                 detail = (
                     f"{r['price']} "
                     f"{r['currency']}"
-                    f" · Stock {r['stock']}"
+                    f" · Disponibles {r['available']} · Base {r['stock']}"
                 )
 
             b += choose(
@@ -1230,16 +1230,39 @@ async def listing(s, p, n):
             _product_query.get() or {}
         )
 
-    rows = await api(
-        s,
-        p,
-        **params,
-        select=fields[p],
-        order="code.asc" if p == F else "id.desc",
-        offset=str(12 * n),
-        limit="13"
-    )
+        _, data = await read(s)
+        used = data["used"]
 
+    mode = params.pop("stock", None)
+    offset = 0 if mode else 12 * n
+    skip = 12 * n if mode else 0
+    rows = []
+
+    while len(rows) < 13:
+        batch = await api(
+            s, p, **params, select=fields[p],
+            order="code.asc" if p == F else "id.desc",
+            offset=str(offset), limit="100" if mode else "13"
+        )
+        if not batch:
+            break
+        if p != P:
+            rows = batch
+            break
+        for r in batch:
+            count = used.get(str(r["id"]), 0)
+            left = max(0, int(r["stock"] or 0) - count)
+            if mode and (left > 0) != (mode == "gt.0"):
+                continue
+            if skip:
+                skip -= 1
+                continue
+            rows.append(dict(r, available=left))
+            if len(rows) == 13:
+                break
+        if not mode:
+            break
+        offset += len(batch)
     cats = []
     coins = []
 
