@@ -1225,6 +1225,29 @@ async def screen(session, user, action):
             else t[19]
         )
 
+                visible_stock = product["stock"]
+
+        if uid == ADMIN:
+
+            try:
+
+                _, data = await admin_web.read(session)
+
+                used = data.get(
+                    "used", {}
+                ).get(action[5:], 0)
+
+                left = max(
+                    0,
+                    int(visible_stock or 0) - used
+                )
+
+                visible_stock = f"{left} (prueba)"
+
+            except RuntimeError:
+
+                visible_stock = "No disponible"
+
         stock_labels = {
             "es": "Disponibles",
             "en": "Available",
@@ -1237,7 +1260,7 @@ async def screen(session, user, action):
             f"📝 {description[:1500]}\n\n"
             f"💵 {price}\n"
             f"📦 {stock_labels[lang]}: "
-            f"{product['stock']}\n"
+            f"{visible_stock}\n"
             f"🚚 {delivery}",
             [
                 (
