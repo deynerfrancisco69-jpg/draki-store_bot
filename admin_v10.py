@@ -718,6 +718,35 @@ async def store(s):
             m.get("pos", i+1)
         )
 
+    state = c.get("lab_state", "inicio")
+
+    lab = (
+        "<article>"
+        "<h3>🧪 Aprobaciones</h3>"
+        f"<p>{e(state)}</p>"
+    )
+
+    if state == "pendiente":
+
+        lab += "<p>Solicitud de 10 USD</p>"
+
+        lab += form(
+            S,
+            1,
+            "",
+            "✅ Aprobar",
+            "lab_yes"
+        )
+
+        lab += form(
+            S,
+            1,
+            "",
+            "❌ Rechazar",
+            "lab_no"
+        )
+
+    lab += "</article>"
     demo = box(
         "Solicitar saldo",
         "Dos métodos ",
@@ -731,7 +760,7 @@ async def store(s):
     )
 
     return (
-        demo + "<article>"
+        lab + demo + "<article>"
         + form(S, 1, body)
         + "</article>"
     )
@@ -1611,6 +1640,30 @@ async def change(req, s):
 
 
     # CONFIGURACIÓN DE TIENDA
+
+    if p == S and op in ("lab_yes", "lab_no"):
+
+        state = (
+            "aprobada"
+            if op == "lab_yes"
+            else "rechazada"
+        )
+
+        rows = await api(
+            s,
+            "store_config",
+            "PATCH",
+            {"lab_state": state},
+            id="eq.1",
+            lab_state="eq.pendiente"
+        )
+
+        check(
+            rows,
+            "Ya no hay una solicitud pendiente."
+        )
+
+        return v.redirect(S)
 
     if p == S and op == "demo":
 
