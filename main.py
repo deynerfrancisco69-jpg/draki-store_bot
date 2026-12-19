@@ -1585,7 +1585,7 @@ async def screen(session, user, action):
             if m.get("on")
         }
 
-
+        notice = "no enviar comprobantes falsos."
         note = c.get("demo_note") or ""
 
         back = [
