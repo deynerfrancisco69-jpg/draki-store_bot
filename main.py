@@ -781,6 +781,144 @@ async def handle(session, update):
         "editMessageText" if cb else "sendMessage",
         **data
     )
+    # DRAKI STORE V3 - GESTIÓN DE USUARIOS
+
+from admin_users import (
+    users_action,
+    users_text,
+    check_access
+)
+
+handle_v2 = handle
+
+
+async def handle(session, update):
+    cb = update.get("callback_query", {})
+
+    msg = (
+        cb.get("message")
+        or update.get("message", {})
+    )
+
+    user = (
+        cb.get("from")
+        or msg.get("from", {})
+    )
+
+    chat = msg.get("chat", {})
+
+    if (
+        chat.get("type") != "private"
+        or chat.get("id") != user.get("id")
+    ):
+        return
+
+    uid = user["id"]
+
+    # VERIFICAR ACCESO
+
+    if uid != ADMIN:
+
+        blocked_message = await check_access(
+            session,
+            user
+        )
+
+        if blocked_message:
+
+            if cb:
+                try:
+                    await tg(
+                        session,
+                        "answerCallbackQuery",
+                        callback_query_id=cb["id"],
+                        text=blocked_message,
+                        show_alert=True
+                    )
+
+                except RuntimeError:
+                    pass
+
+            else:
+                await tg(
+                    session,
+                    "sendMessage",
+                    chat_id=uid,
+                    text=blocked_message
+                )
+
+            return
+
+        return await handle_v2(
+            session,
+            update
+        )
+
+    # ADMINISTRADOR
+
+    result = None
+
+    if cb:
+        action = cb.get("data", "")
+
+        if (
+            action == "a:2"
+            or action.startswith("u:")
+        ):
+            try:
+                await tg(
+                    session,
+                    "answerCallbackQuery",
+                    callback_query_id=cb["id"]
+                )
+
+            except RuntimeError:
+                pass
+
+            result = await users_action(
+                session,
+                user,
+                action
+            )
+
+        else:
+            return await handle_v2(
+                session,
+                update
+            )
+
+    else:
+        text = msg.get("text", "").strip()
+
+        if text and not text.startswith("/"):
+            result = await users_text(
+                session,
+                user,
+                text
+            )
+
+    if result is None:
+        return await handle_v2(
+            session,
+            update
+        )
+
+    text, buttons = result
+
+    data = {
+        "chat_id": uid,
+        "text": text,
+        "reply_markup": keyboard(buttons)
+    }
+
+    if cb:
+        data["message_id"] = msg["message_id"]
+
+    await tg(
+        session,
+        "editMessageText" if cb else "sendMessage",
+        **data
+    )
 if __name__ == '__main__':
     web.run_app(
         app,
