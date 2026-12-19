@@ -1747,7 +1747,7 @@ async def screen(session, user, action):
 
 # DRAKI STORE V9 - PANEL WEB
 
-import admin_web
+import admin_v10 as admin_web
 
 admin_web.install(
     app,
