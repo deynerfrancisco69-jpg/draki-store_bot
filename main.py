@@ -1242,7 +1242,7 @@ async def screen(session, user, action):
                     int(visible_stock or 0) - used
                 )
 
-                visible_stock = f"{left} (prueba)"
+                visible_stock = left
 
             except RuntimeError:
 
