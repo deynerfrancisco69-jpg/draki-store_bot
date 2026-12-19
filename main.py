@@ -1505,7 +1505,7 @@ async def screen(session, user, action):
             ),
             (
                 "📦 Pedidos",
-                "u:o:menu"
+                "lab:history"
             )
         ] + buttons
 
@@ -1903,6 +1903,58 @@ async def handle(session, update):
     import re
 
     cb = update.get("callback_query") or {}
+
+        if (
+        cb
+        and not cb.get("data", "").startswith("lab:ok:")
+        and cb.get("from", {}).get("id") == ADMIN
+    ):
+        admin_web.draft.clear()
+
+    if (
+        user.get("id") == ADMIN
+        and chat.get("id") == ADMIN
+        and chat.get("type") == "private"
+    ):
+
+        b = admin_web.draft
+
+        if text.startswith("/"):
+            b.clear()
+
+        elif b and b.get("step") in (
+            "amount",
+            "proof",
+            "qty",
+            "answer"
+        ):
+
+            if admin_web.v.clock() >= b["until"]:
+
+                b.clear()
+
+                result, buttons = (
+                    "Tiempo agotado.",
+                    [("Inicio", "home")]
+                )
+
+            else:
+
+                result, buttons = await admin_web.screen(
+                    session,
+                    user,
+                    message
+                )
+
+            await tg(
+                session,
+                "sendMessage",
+                chat_id=ADMIN,
+                text=result,
+                reply_markup=keyboard(buttons)
+            )
+
+            return
 
     if cb.get("from", {}).get("id") == ADMIN:
         admin_web.amount_until = 0
