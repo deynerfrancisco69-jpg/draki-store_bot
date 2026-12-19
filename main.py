@@ -1371,7 +1371,11 @@ async def screen(session, user, action):
         if not profiles:
             return PROMPT, LANG_BUTTONS
 
-        page = int(action.split(":")[1])
+        try:
+            page = int(action.split(":")[1])
+            page = max(0, page)
+        except (ValueError, IndexError):
+            page = 0
 
         return await customer_movements(
             session,
