@@ -1572,7 +1572,7 @@ async def screen(session, user, action):
         or action.startswith("s:")
     )
 
-       if not closed and action.startswith("lab:"):
+    if not closed and action.startswith("lab:"):
 
         back = [("⬅️ Mi saldo", "wallet")]
 
