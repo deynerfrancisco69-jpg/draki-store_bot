@@ -2193,7 +2193,7 @@ async def handle(session, update):
         opciones = [
             ("💰 Mi saldo", "wallet")
         ]
-                    texto = (
+        texto = (
                 f"{bancos[boton]}\n"
                 "━━━━━━━━━━━━━━━━\n\n"
                 f"{ejemplos[boton]}\n"
