@@ -1382,6 +1382,96 @@ async def screen(session, user, action):
         user,
         action
     )
+    # DRAKI STORE V6 - PEDIDOS
+
+from admin_orders import (
+    orders_action,
+    orders_text
+)
+
+screen_v5 = screen
+users_action_v5 = users_action
+users_text_v5 = users_text
+admin_action_v5 = admin_action
+
+
+async def users_action(session, user, action):
+    if action.startswith("u:o:"):
+        return await orders_action(
+            session,
+            user,
+            action
+        )
+
+    return await users_action_v5(
+        session,
+        user,
+        action
+    )
+
+
+async def users_text(session, user, text):
+    result = await orders_text(
+        session,
+        user,
+        text
+    )
+
+    if result is not None:
+        return result
+
+    return await users_text_v5(
+        session,
+        user,
+        text
+    )
+
+
+async def admin_action(session, user, action):
+    if (
+        user["id"] == ADMIN
+        and action == "p:orders"
+    ):
+        return await orders_action(
+            session,
+            user,
+            "u:o:menu"
+        )
+
+    return await admin_action_v5(
+        session,
+        user,
+        action
+    )
+
+
+async def screen(session, user, action):
+    text, buttons = await screen_v5(
+        session,
+        user,
+        action
+    )
+
+    if (
+        user["id"] == ADMIN
+        and action.startswith("item:")
+        and action[5:].isdigit()
+        and "🚚" in text
+    ):
+        product_id = action[5:]
+
+        buttons = [
+            (
+                "🧪 Probar pedido",
+                f"u:o:preview:{product_id}"
+            ),
+            (
+                "📦 Pedidos",
+                "u:o:menu"
+            )
+        ] + buttons
+
+    return text, buttons
 if __name__ == '__main__':
     web.run_app(
         app,
