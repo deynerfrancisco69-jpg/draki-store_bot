@@ -112,7 +112,9 @@ async def call(session, service, method, url, **kwargs):
                 if service == 'editMessageText':
                     if 'message is not modified' in await r.text():
                         return {}
-
+                if service == 'answerCallbackQuery':
+                   return {}
+                    
                 raise RuntimeError(
                     f'{service} HTTP {r.status}'
                 )
