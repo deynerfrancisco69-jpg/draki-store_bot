@@ -919,6 +919,318 @@ async def handle(session, update):
         "editMessageText" if cb else "sendMessage",
         **data
     )
+    # DRAKI STORE V4 - MONEDAS
+
+from admin_currencies import (
+    currencies_action,
+    currencies_text,
+    customer_currency,
+    select_currency,
+    get_rates,
+    money
+)
+
+screen_v3 = screen
+
+users_text_v3 = users_text
+
+
+async def users_text(session, user, text):
+    result = await currencies_text(
+        session,
+        user,
+        text
+    )
+
+    if result is not None:
+        return result
+
+    return await users_text_v3(
+        session,
+        user,
+        text
+    )
+
+
+async def screen(session, user, action):
+    uid = user["id"]
+
+    # ADMINISTRACIÓN DE MONEDAS
+
+    if action == "a:4" or action.startswith("c:"):
+        if uid != ADMIN:
+            return await screen_v3(
+                session,
+                user,
+                "home"
+            )
+
+        return await currencies_action(
+            session,
+            user,
+            action
+        )
+
+    # CONSERVAR SELECCIÓN DE IDIOMA
+
+    if action in ["start", "lang"]:
+        return await screen_v3(
+            session,
+            user,
+            action
+        )
+
+    if action.startswith("set:"):
+        await screen_v3(
+            session,
+            user,
+            action
+        )
+
+        action = "home"
+
+    # CARGAR PERFIL PARA MONEDAS
+
+    needs_currency = (
+        action in [
+            "home",
+            "wallet",
+            "profile",
+            "currency"
+        ]
+        or action.startswith("fx:")
+        or action.startswith("item:")
+    )
+
+    if not needs_currency:
+        return await screen_v3(
+            session,
+            user,
+            action
+        )
+
+    profiles = await db(
+        session,
+        "profiles",
+        telegram_id=f"eq.{uid}",
+        limit="1"
+    )
+
+    if not profiles:
+        return PROMPT, LANG_BUTTONS
+
+    profile = profiles[0]
+
+    # MENÚ DE MONEDAS
+
+    if action == "currency":
+        return await customer_currency(
+            session,
+            profile
+        )
+
+    if action.startswith("fx:page:"):
+        page = int(action.split(":")[2])
+
+        return await customer_currency(
+            session,
+            profile,
+            page
+        )
+
+    if action.startswith("fx:set:"):
+        code = action.split(":")[2]
+
+        return await select_currency(
+            session,
+            profile,
+            code
+        )
+
+    # CONVERSIONES
+
+    rates = await get_rates(session)
+
+    target = profile.get(
+        "display_currency",
+        "USD"
+    )
+
+    if not rates.get(target, {}).get("active"):
+        target = "USD"
+
+    source = profile["currency"]
+
+    balance = money(
+        profile["balance"],
+        source,
+        target,
+        rates
+    )
+
+    total = money(
+        profile["total_recharged"],
+        source,
+        target,
+        rates
+    )
+
+    lang = profile.get("language", "es")
+
+    if lang not in TEXT:
+        lang = "es"
+
+    t = TEXT[lang].split("|")
+
+    home_button = [
+        ("🏠 " + t[13], "home")
+    ]
+
+    # MENÚ PRINCIPAL
+
+    if action == "home":
+        buttons = [
+            (
+                ICONS[i] + " " + t[i],
+                key
+            )
+            for i, key in enumerate(MENU)
+        ]
+
+        if uid == ADMIN:
+            buttons.append(
+                ("⚙️ Admin", "admin")
+            )
+
+        return (
+            "🐉 DRAKI STORE\n\n"
+            "━━━━━━━━━━━━━━━━\n"
+            f"💰 {balance}\n"
+            "━━━━━━━━━━━━━━━━",
+            buttons
+        )
+
+    # CARTERA
+
+    if action == "wallet":
+        return (
+            f"💰 {t[1]}\n\n"
+            f"💵 {balance}\n"
+            f"💱 {t[7]}: {target}",
+            [
+                ("💱 " + t[7], "currency"),
+                ("🏠 " + t[13], "home")
+            ]
+        )
+
+    # PERFIL
+
+    if action == "profile":
+        name = (
+            "@" + profile["username"]
+            if profile.get("username")
+            else t[20]
+        )
+
+        return (
+            f"👤 {name}\n"
+            "━━━━━━━━━━━━━━━━\n\n"
+            f"🆔 ID: {uid}\n"
+            f"💰 {balance}\n"
+            f"💱 {t[7]}: {target}\n"
+            f"📅 {t[16]}: "
+            f"{date(profile['created_at'])}\n"
+            f"📊 {t[17]}: {total}",
+            home_button
+        )
+
+    # FICHA DE PRODUCTO
+
+    if (
+        action.startswith("item:")
+        and action[5:].isdigit()
+    ):
+        items = await db(
+            session,
+            "products",
+            id="eq." + action[5:],
+            active="eq.true",
+            select=(
+                "category_id,name_es,name_en,name_pt,"
+                "description_es,description_en,"
+                "description_pt,price,currency,"
+                "delivery_type,stock"
+            )
+        )
+
+        if not items:
+            return t[15], home_button
+
+        product = items[0]
+
+        categories = await db(
+            session,
+            "categories",
+            id=f"eq.{product['category_id']}",
+            active="eq.true",
+            select="id"
+        )
+
+        if not categories:
+            return t[15], home_button
+
+        name = (
+            product.get("name_" + lang)
+            or product["name_es"]
+        )
+
+        description = (
+            product.get("description_" + lang)
+            or product.get("description_es")
+            or t[25]
+        )
+
+        price = money(
+            product["price"],
+            product["currency"],
+            target,
+            rates
+        )
+
+        delivery = (
+            t[18]
+            if product["delivery_type"] == "manual"
+            else t[19]
+        )
+
+        stock_labels = {
+            "es": "Disponibles",
+            "en": "Available",
+            "pt": "Disponíveis"
+        }
+
+        return (
+            f"🛍️ {name[:100]}\n"
+            "━━━━━━━━━━━━━━━━\n\n"
+            f"📝 {description[:1500]}\n\n"
+            f"💵 {price}\n"
+            f"📦 {stock_labels[lang]}: "
+            f"{product['stock']}\n"
+            f"🚚 {delivery}",
+            [
+                (
+                    "⬅️ " + t[26],
+                    f"list:{product['category_id']}:0"
+                ),
+                ("🏠 " + t[13], "home")
+            ]
+        )
+
+    return await screen_v3(
+        session,
+        user,
+        action
+    )
 if __name__ == '__main__':
     web.run_app(
         app,
