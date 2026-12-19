@@ -811,7 +811,7 @@ async def admin_action(session, user, action):
 
         data = state["data"].copy()
         data["delivery_type"] = delivery
-        data["currency"] = "MXN"
+        data["currency"] = "USD"
         data["active"] = True
 
         await api(
@@ -826,7 +826,7 @@ async def admin_action(session, user, action):
         return (
             "✅ PRODUCTO CREADO\n\n"
             f"🛍️ {data['name_es']}\n"
-            f"💵 {data['price']} MXN\n"
+            f"💵 {data['price']} USD\n"
             f"📦 Stock: {data['stock']}\n"
             f"🚚 Entrega: {delivery}",
             BACK
@@ -906,7 +906,7 @@ async def admin_text(session, user, text):
         )
 
         return (
-            "💵 Escribe el precio en MXN.\n\n"
+            "💵 Escribe el precio en USD.\n\n"
             "Ejemplo: 25.50",
             CANCEL
         )
