@@ -1233,7 +1233,7 @@ async def screen(session, user, action):
 
                 _, data = await admin_web.read(session)
 
-                    visible_stock = admin_web.available(
+                visible_stock = admin_web.available(
                     data, action[5:], product
                 )
 
