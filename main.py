@@ -1472,6 +1472,195 @@ async def screen(session, user, action):
         ] + buttons
 
     return text, buttons
+
+# DRAKI STORE V7 - CONFIGURACIÓN
+
+import admin_settings as cfg
+
+keyboard = cfg.keyboard
+
+screen_v6 = screen
+users_text_v6 = users_text
+
+
+# MENSAJES DE CONFIGURACIÓN
+
+async def users_text(session, user, text):
+
+    result = await cfg.edit(
+        session,
+        user,
+        text
+    )
+
+    if result is not None:
+        return result
+
+    return await users_text_v6(
+        session,
+        user,
+        text
+    )
+
+
+# PANTALLAS DE LA TIENDA
+
+async def screen(session, user, action):
+
+    owner = user["id"] == ADMIN
+
+    if action in ["start", "lang"]:
+        return await screen_v6(
+            session,
+            user,
+            action
+        )
+
+    result = None
+
+
+    # SELECCIÓN DE IDIOMA
+
+    if (
+        action.startswith("set:")
+        and action[4:] in cfg.LANGS
+    ):
+
+        result = await screen_v6(
+            session,
+            user,
+            action
+        )
+
+        action = "home"
+
+
+    # OBTENER CONFIGURACIÓN
+
+    c = await cfg.config(session)
+
+
+    # PANEL ADMINISTRATIVO
+
+    if owner and action in [
+        "a:6",
+        "a:9",
+        "s:menu"
+    ]:
+        return cfg.menu(c)
+
+
+    # VERIFICAR MANTENIMIENTO
+
+    closed = (
+        c["maintenance"]
+        and not owner
+    )
+
+    special = (
+        action in [
+            "about",
+            "hours",
+            "terms",
+            "support",
+            "home",
+            "a:5"
+        ]
+        or action.startswith("s:")
+    )
+
+    if not closed and not special:
+        return await screen_v6(
+            session,
+            user,
+            action
+        )
+
+
+    # OBTENER IDIOMA DEL USUARIO
+
+    rows = await db(
+        session,
+        "profiles",
+        telegram_id=f"eq.{user['id']}",
+        limit="1"
+    )
+
+    if not rows:
+        return PROMPT, LANG_BUTTONS
+
+    lang = rows[0]["language"]
+
+    if lang not in cfg.LANGS:
+        lang = "es"
+
+
+    # MANTENIMIENTO PARA CLIENTES
+
+    if closed and action != "support":
+        return cfg.public(
+            c,
+            user,
+            lang,
+            "closed"
+        )
+
+
+    # SOPORTE ADMINISTRATIVO
+
+    if (
+        action == "a:5"
+        or action.startswith("s:")
+    ):
+        return await cfg.admin(
+            session,
+            user,
+            c,
+            action,
+            lang
+        )
+
+
+    # SOBRE NOSOTROS Y SOPORTE
+
+    if action != "home":
+        return cfg.public(
+            c,
+            user,
+            lang,
+            action
+        )
+
+
+    # MENÚ PRINCIPAL PERSONALIZADO
+
+    text, buttons = (
+        result
+        or await screen_v6(
+            session,
+            user,
+            "home"
+        )
+    )
+
+    welcome = (
+        c.get("welcome_" + lang)
+        or c.get("welcome_es")
+        or ""
+    )
+
+    body = text.partition("\n")[2]
+
+    return (
+        "🐉 "
+        + c["store_name"]
+        + "\n\n"
+        + welcome
+        + "\n"
+        + body,
+        buttons
+    )
+
 if __name__ == '__main__':
     web.run_app(
         app,
