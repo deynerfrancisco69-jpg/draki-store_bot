@@ -1233,16 +1233,9 @@ async def screen(session, user, action):
 
                 _, data = await admin_web.read(session)
 
-                used = data.get(
-                    "used", {}
-                ).get(action[5:], 0)
-
-                left = max(
-                    0,
-                    int(visible_stock or 0) - used
+                    visible_stock = admin_web.available(
+                    data, action[5:], product
                 )
-
-                visible_stock = left
 
             except RuntimeError:
 
