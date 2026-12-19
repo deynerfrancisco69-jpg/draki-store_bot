@@ -1,5 +1,7 @@
 import asyncio
 import re
+from contextvars import ContextVar
+from urllib.parse import urlencode
 
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -59,6 +61,36 @@ v.pages = pages
 # DISEÑO V10
 
 v.CSS += """
+.catalog-search{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));
+    align-items:end;
+    gap:12px;
+}
+
+.catalog-search label,
+.catalog-search input,
+.catalog-search select{
+    min-width:0;
+    width:100%;
+    margin:0;
+    box-sizing:border-box;
+}
+
+.catalog-search a{
+    align-self:center;
+    text-align:center;
+}
+
+@media(max-width:580px){
+    .catalog-search{
+        grid-template-columns:1fr 1fr;
+    }
+
+    .catalog-search label:first-of-type{
+        grid-column:1/-1;
+    }
+}
 body{
     background:
     radial-gradient(
@@ -863,6 +895,142 @@ def editor(p, r, cats, coins):
 
 # LISTADOS
 
+# BUSCADOR Y FILTROS DE PRODUCTOS
+
+_product_query = ContextVar(
+    "product_query",
+    default=None
+)
+
+
+@web.middleware
+async def product_query(request, handler):
+
+    if (
+        request.method != "GET"
+        or request.path != "/admin"
+        or request.query.get("p") != P
+    ):
+        return await handler(request)
+
+    token = _product_query.set(request.query)
+
+    try:
+        return await handler(request)
+    finally:
+        _product_query.reset(token)
+
+
+def product_filters(query):
+
+    q = query.get("q", "").strip()[:80]
+    cat = query.get("cat", "")
+    stock = query.get("stock", "")
+
+    params = {}
+
+    if q:
+
+        if (
+            any(c in q for c in "*%_\\")
+            or not q.isprintable()
+        ):
+            raise web.HTTPBadRequest(
+                text="Busca sin caracteres especiales (* % _ o barra invertida)."
+            )
+
+        params["name_es"] = "ilike.*" + q + "*"
+
+    if re.fullmatch(r"[0-9]{1,18}", cat):
+        params["category_id"] = "eq." + cat
+    else:
+        cat = ""
+
+    if stock in ("yes", "no"):
+
+        params["stock"] = (
+            "gt.0"
+            if stock == "yes"
+            else "eq.0"
+        )
+
+    else:
+        stock = ""
+
+    values = {
+        "q": q,
+        "cat": cat,
+        "stock": stock
+    }
+
+    suffix = "".join(
+        "&amp;" + urlencode({k: v})
+        for k, v in values.items()
+        if v
+    )
+
+    return values, params, suffix
+
+
+def search_form(values, cats):
+
+    categories = choose(
+        "cat",
+        "Categoría",
+        [("", "Todas")] + cats,
+        values["cat"]
+    )
+
+    stock = choose(
+        "stock",
+        "Existencias",
+        [
+            ("", "Todas"),
+            ("yes", "Con stock"),
+            ("no", "Agotados")
+        ],
+        values["stock"]
+    )
+
+    return f"""
+    <article>
+
+        <form method="get"
+              action="/admin"
+              class="catalog-search">
+
+            <input type="hidden"
+                   name="p"
+                   value="products">
+
+            <label>
+                Nombre en español
+
+                <input type="search"
+                       name="q"
+                       maxlength="80"
+                       placeholder="Buscar producto"
+                       value="{e(values['q'])}">
+            </label>
+
+            {categories}
+            {stock}
+
+            <button type="submit">
+                🔍 Buscar
+            </button>
+
+            <a href="?p=products">
+                Limpiar
+            </a>
+
+        </form>
+
+    </article>
+    """
+
+
+
 async def listing(s, p, n):
 
     # INTEGRACIONES
@@ -965,9 +1133,18 @@ async def listing(s, p, n):
         T: v.FIELDS[T]
     }
 
+        params, suffix = {}, ""
+
+    if p == P:
+
+        values, params, suffix = product_filters(
+            _product_query.get() or {}
+        )
+
     rows = await api(
         s,
         p,
+        **params,
         select=fields[p],
         order="code.asc" if p == F else "id.desc",
         offset=str(12 * n),
@@ -1008,6 +1185,9 @@ async def listing(s, p, n):
         if p in (P, C, F)
         else ""
     )
+
+    if p == P:
+        body = search_form(values, cats) + body
 
     for r in rows[:12]:
 
@@ -1071,17 +1251,22 @@ async def listing(s, p, n):
             body += v.item(T, r)
 
     if not rows:
-        body += "<p>Sin registros.</p>"
+
+        body += (
+            "<p>🔍 Sin coincidencias. Prueba otros filtros.</p>"
+            if suffix
+            else "<p>Sin registros.</p>"
+        )
 
     if n:
         body += (
-            f'<a href="?p={p}&n={n-1}">'
+            f'<a href="?p={p}&amp;n={n-1}{suffix}">'
             '← Anterior</a> '
         )
 
     if len(rows) > 12:
         body += (
-            f'<a href="?p={p}&n={n+1}">'
+            f'<a href="?p={p}&amp;n={n+1}{suffix}">'
             'Siguiente →</a>'
         )
 
@@ -1764,6 +1949,8 @@ async def change(req, s):
 # INSTALAR V10
 
 def install(app, key):
+
+    app.middlewares.append(product_query)
 
     v.dashboard = dashboard
 
