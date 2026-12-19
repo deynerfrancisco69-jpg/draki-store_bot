@@ -1312,6 +1312,15 @@ async def listing(s, p, n):
                 coins
             )
 
+            if p == P and r["delivery_type"] == "automatic":
+                pid = str(r["id"])
+                saved = data.get("auto_text", {}).get(pid, "")
+                body += form(
+                    P, pid,
+                    field("message", "Entrega automática · " + e(r["name_es"]), saved, 1500, True),
+                    "Guardar mensaje", "auto_text"
+                )
+
         elif p == U:
 
             uid = r["telegram_id"]
@@ -1646,6 +1655,12 @@ async def change(req, s):
             "Volver</a></article>"
         )
 
+    if p == P and op == "auto_text":
+        check(digits(key), "Producto inválido.")
+        rev, data = await read(s)
+        data.setdefault("auto_text", {})[key] = val("message", 1500, True)
+        await write(s, rev, data)
+        return v.redirect(P)
 
     # CONFIGURACIÓN DE TIENDA
 
@@ -2596,6 +2611,12 @@ async def private(s, user, action):
             )
         )
 
+        if not manual:
+            msg = d.get("auto_text", {}).get(pid, "").strip()
+            if not msg:
+                raise ValueError("Falta configurar la entrega automática.")
+            order["delivery"] = msg
+
         log.insert(0, order)
 
         await write(s, rev, d)
@@ -2603,7 +2624,7 @@ async def private(s, user, action):
         result = (
             "Entrega manual pendiente"
             if manual
-            else f"Entrega DEMO-{rev+1}"
+            else "Entrega automática\n" + order["delivery"]
         )
 
         return (
