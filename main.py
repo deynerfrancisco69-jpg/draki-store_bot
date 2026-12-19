@@ -1904,7 +1904,7 @@ async def handle(session, update):
 
     cb = update.get("callback_query") or {}
 
-        if (
+    if (
         cb
         and not cb.get("data", "").startswith("lab:ok:")
         and cb.get("from", {}).get("id") == ADMIN
