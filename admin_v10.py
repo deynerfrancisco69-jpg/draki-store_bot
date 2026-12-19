@@ -1133,7 +1133,7 @@ async def listing(s, p, n):
         T: v.FIELDS[T]
     }
 
-        params, suffix = {}, ""
+    params, suffix = {}, ""
 
     if p == P:
 
