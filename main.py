@@ -1073,7 +1073,7 @@ async def screen(session, user, action):
             _, data = await admin_web.read(session)
             amount = admin_web.funds(data, target, rates)
             balance = f"Saldo: {amount} {target}"
-            except (RuntimeError, ValueError):
+        except (RuntimeError, ValueError):
             balance = "Saldo no disponible"
 
     total = money(
