@@ -2856,6 +2856,54 @@ async def decide(s, key, op, message=""):
         None
     )
 
+    if op == "proof" and x.get("fid"):
+        return await receipt(s, x["fid"], x["mime"])
+
+    if op == "yes":
+        check(x.get("fid"), "Falta comprobante.")
+
+    if op in ("no", "refund"):
+        check(
+            0 < len(message.strip()) <= 200,
+            "Indica el motivo."
+        )
+        x["reason"] = message.strip()
+
+    if op == "refund":
+        check(
+            x["status"] == "Por entregar",
+            "Pedido ya procesado."
+        )
+
+        pid = str(x["product"])
+        code = x["code"]
+
+        old = funds(d, code, await rates_fn(s))
+
+        d.update(
+            currency=code,
+            balance=str(old + Decimal(x["amount"]))
+        )
+
+        d["used"][pid] = max(
+            0,
+            d["used"].get(pid, 0) - x.get("packs", 1)
+        )
+
+        x["status"] = "Cancelado"
+
+        await write(s, rev, d)
+
+        await send(
+            s,
+            "sendMessage",
+            chat_id=ADMIN_ID,
+            text="Reembolso registrado\n" + detail(x)
+        )
+
+        return
+
+
     if not x:
         raise ValueError(
             "Registro desconocido."
@@ -2933,7 +2981,7 @@ async def decide(s, key, op, message=""):
             else "Rechazada"
         )
 
-        text = "Solicitud " + stamp(x)
+        text = detail(x)
 
     else:
 
