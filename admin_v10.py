@@ -55,6 +55,10 @@ pages = {
     S: "Tienda y soporte"
 }
 
+PAGE = "lab_requests"
+
+pages[PAGE] = "💰 Solicitudes de saldo"
+
 v.pages = pages
 
 
@@ -718,35 +722,13 @@ async def store(s):
             m.get("pos", i+1)
         )
 
-    state = c.get("lab_state", "inicio")
-
-    lab = (
-        "<article>"
-        "<h3>🧪 Aprobaciones</h3>"
-        f"<p>{e(state)}</p>"
+      lab = (
+        '<article>'
+        '<a href="?p=lab_requests">'
+        '💰 Solicitudes de saldo · Saldo'
+        '</a>'
+        '</article>'
     )
-
-    if state == "pendiente":
-
-        lab += "<p>Solicitud de 10 USD</p>"
-
-        lab += form(
-            S,
-            1,
-            "",
-            "✅ Aprobar",
-            "lab_yes"
-        )
-
-        lab += form(
-            S,
-            1,
-            "",
-            "❌ Rechazar",
-            "lab_no"
-        )
-
-    lab += "</article>"
     demo = box(
         "Solicitar saldo",
         "Dos métodos ",
@@ -1387,8 +1369,11 @@ async def dashboard(s, p, n):
     if p == "home":
         body = await summary(s)
 
-    elif p == S:
+        elif p == S:
         body = await store(s)
+
+    elif p == PAGE:
+        body = await panel(s, form, n)
 
     else:
         body = await listing(s, p, n)
@@ -1641,29 +1626,18 @@ async def change(req, s):
 
     # CONFIGURACIÓN DE TIENDA
 
+     if p == PAGE:
+
+        await decide(s, key, op)
+
+        return v.redirect(PAGE)
+
     if p == S and op in ("lab_yes", "lab_no"):
 
-        state = (
-            "aprobada"
-            if op == "lab_yes"
-            else "rechazada"
+        raise ValueError(
+            "Actualiza el panel y abre "
+            "Solicitudes de saldo."
         )
-
-        rows = await api(
-            s,
-            "store_config",
-            "PATCH",
-            {"lab_state": state},
-            id="eq.1",
-            lab_state="eq.pendiente"
-        )
-
-        check(
-            rows,
-            "Ya no hay una solicitud pendiente."
-        )
-
-        return v.redirect(S)
 
     if p == S and op == "demo":
 
@@ -2163,3 +2137,697 @@ def install(app, key):
         "/admin/change",
         handler
     )
+
+
+# ==========================================
+# DRAKI STORE V11.3 - PRUEBAS PRIVADAS
+# ==========================================
+
+from decimal import Decimal
+from html import escape
+from hashlib import sha256
+from admin_currencies import money
+
+TABLE = "draki_lab_v113"
+
+HOME = [
+    ("🔄 Actualizar", "lab:view"),
+    ("⬅️ Mi saldo", "wallet")
+]
+
+send = None
+rates_fn = None
+
+
+async def read(s):
+
+    rows = await api(
+        s,
+        TABLE,
+        id="eq.1"
+    )
+
+    if not rows:
+        raise RuntimeError(
+            "Falta la fila inicial"
+        )
+
+    d = rows[0]["data"]
+
+    d.setdefault("log", [])
+    d.setdefault("used", {})
+
+    return rows[0]["rev"], d
+
+
+async def write(s, rev, d):
+
+    rows = await api(
+        s,
+        TABLE,
+        "PATCH",
+        {
+            "rev": rev + 1,
+            "data": d
+        },
+        id="eq.1",
+        rev=f"eq.{rev}"
+    )
+
+    if not rows:
+        raise ValueError(
+            "El estado cambió. Actualiza."
+        )
+
+
+def convert(amount, source, target, rates):
+
+    if not all(
+        rates.get(k, {}).get("manual_rate")
+        for k in (source, target)
+    ):
+        raise ValueError(
+            "Falta una tasa. Revisa Monedas."
+        )
+
+    value, code = money(
+        amount,
+        source,
+        target,
+        rates
+    ).split()
+
+    if code != target:
+        raise ValueError(
+            "Revisa la moneda seleccionada."
+        )
+
+    return Decimal(value)
+
+
+def funds(d, code, rates):
+
+    return convert(
+        d.get("balance", "0"),
+        d.get("currency", code),
+        code,
+        rates
+    )
+
+
+def stamp(x):
+
+    return (
+        f"#{x['id']} · "
+        f"{x['amount']} {x['code']} · "
+        f"{x['status']}"
+    )
+
+
+async def screen(s, user, action):
+
+    if user.get("id") != ADMIN_ID:
+        return (
+            "Acceso privado.",
+            [("Inicio", "home")]
+        )
+
+    try:
+        return await private(
+            s,
+            user,
+            action
+        )
+
+    except ValueError as err:
+        return "🧪 " + str(err), HOME
+
+    except RuntimeError as err:
+
+        print(
+            "Práctica:",
+            err,
+            flush=True
+        )
+
+        return (
+            "🧪 No se pudo confirmar la operación. "
+            "Actualiza y revisa el historial.",
+            HOME
+        )
+
+
+async def private(s, user, action):
+
+    rev, d = await read(s)
+
+    rates = await rates_fn(s)
+
+    profiles = await api(
+        s,
+        "profiles",
+        telegram_id=f"eq.{ADMIN_ID}",
+        select="display_currency,username",
+        limit="1"
+    )
+
+    profile = profiles[0] if profiles else {}
+
+    code = profile.get("display_currency")
+
+    if not rates.get(code, {}).get("active"):
+        code = "USD"
+
+    balance = funds(d, code, rates)
+
+    intro = (
+        "🧪 Solicitud de saldo · saldo\n"
+        f"💰 Saldo: {balance} {code}\n"
+    )
+
+    log = d["log"]
+
+    pending = next(
+        (
+            x for x in log
+            if x["status"] == "Pendiente"
+        ),
+        None
+    )
+
+    base = dict(
+        id=rev + 1,
+        code=code,
+        uid=ADMIN_ID,
+        user=(
+            profile.get("username")
+            or user.get("first_name")
+            or "Admin"
+        ),
+        date=datetime.now(
+            ZoneInfo("America/Costa_Rica")
+        ).strftime("%d/%m/%Y %H:%M")
+    )
+
+    # RESTAURAR EXISTENCIAS
+
+    if action == "lab:resetstock":
+
+        return (
+            "¿Restaurar las existencias? "
+            "Se conserva el historial.",
+            [
+                (
+                    "Sí, restaurar",
+                    "lab:restore:" + str(rev)
+                ),
+                ("Cancelar", "lab:view")
+            ]
+        )
+
+    if action == "lab:restore:" + str(rev):
+
+        d["used"] = {}
+
+        await write(s, rev, d)
+
+        return (
+            "🧪 Existencias restauradas.",
+            HOME
+        )
+
+    # HISTORIAL
+
+    if action == "lab:history":
+
+        lines = [
+            x["name"][:32] + " · " + stamp(x)
+            for x in log[:15]
+        ]
+
+        return (
+            intro + "\n".join(
+                lines or ["Sin movimientos."]
+            ),
+            HOME + [
+                (
+                    "Restaurar stock",
+                    "lab:resetstock"
+                )
+            ]
+        )
+
+    # SOLICITAR IMPORTE PERSONALIZADO
+
+    if action.startswith("lab:set:") and not pending:
+
+        raw = action[8:].strip().replace(",", ".")
+
+        places = int(rates[code]["decimals"])
+
+        if (
+            not re.fullmatch(
+                r"[0-9]{1,10}(\.[0-9]+)?",
+                raw
+            )
+            or len(raw.partition(".")[2]) > places
+            or Decimal(raw) <= 0
+        ):
+            raise ValueError(
+                f"Usa un monto positivo en {code}, "
+                f"hasta {places} decimales."
+            )
+
+        pending = dict(
+            base,
+            name="Solicitud",
+            status="Pendiente",
+            amount=f"{Decimal(raw):.{places}f}"
+        )
+
+        log.insert(0, pending)
+
+        await write(s, rev, d)
+
+    # PRODUCTOS DEL CATÁLOGO
+
+    if action.startswith(
+        ("lab:item:", "lab:ok:")
+    ):
+
+        parts = action.split(":")
+
+        if (
+            len(parts) not in (3, 4)
+            or not re.fullmatch(
+                "[0-9]{1,19}",
+                parts[2]
+            )
+        ):
+            raise ValueError(
+                "Abre el producto de nuevo."
+            )
+
+        pid = parts[2]
+
+        rows = await api(
+            s,
+            "products",
+            id="eq." + pid,
+            active="eq.true",
+            select=(
+                "name_es,price,currency,stock,"
+                "category_id,delivery_type"
+            )
+        )
+
+        if not rows:
+            raise ValueError(
+                "Producto no disponible."
+            )
+
+        p = rows[0]
+
+        categories = await api(
+            s,
+            "categories",
+            id="eq." + str(p["category_id"]),
+            active="eq.true",
+            select="id"
+        )
+
+        if not categories:
+            raise ValueError(
+                "Categoría no disponible."
+            )
+
+        used = d["used"].get(pid, 0)
+
+        stock = int(p["stock"] or 0) - used
+
+        if stock <= 0:
+            raise ValueError(
+                "Agotado."
+            )
+
+        cost = convert(
+            p["price"],
+            p["currency"],
+            code,
+            rates
+        )
+
+        if cost <= 0:
+            raise ValueError(
+                "Revisa el precio del producto."
+            )
+
+        name = p["name_es"][:100]
+
+        mode = p["delivery_type"]
+
+        quote = (
+            rev,
+            pid,
+            name,
+            mode,
+            stock,
+            code,
+            cost,
+            balance
+        )
+
+        token = sha256(
+            str(quote).encode()
+        ).hexdigest()[:16]
+
+        msg = (
+            "🧪 Compra\n\n"
+            f"🛍️ {name}\n"
+            f"💵 Precio: {cost} {code}\n"
+            f"📦 Stock: {stock}\n"
+            f"💰 Saldo: {balance} {code}"
+        )
+
+        if balance < cost:
+
+            return (
+                msg + "\n\n❌ Saldo insuficiente.",
+                [
+                    (
+                        "➕ Solicitar saldo",
+                        "lab:view"
+                    ),
+                    ("⬅️ Volver", "item:" + pid)
+                ]
+            )
+
+        if parts[1] != "ok" or parts[-1] != token:
+
+            if parts[1] == "ok":
+                msg += (
+                    "\nConfirmación vencida. "
+                    "Revisa el historial antes "
+                    "de repetir."
+                )
+
+            return (
+                msg,
+                [
+                    (
+                        "✅ Confirmar",
+                        f"lab:ok:{pid}:{token}"
+                    ),
+                    (
+                        "❌ Cancelar",
+                        "item:" + pid
+                    )
+                ]
+            )
+
+        remaining = balance - cost
+
+        d.update(
+            balance=str(remaining),
+            currency=code
+        )
+
+        d["used"][pid] = used + 1
+
+        manual = mode == "manual"
+
+        order = dict(
+            base,
+            name=name,
+            amount=str(cost),
+            product=pid,
+            status=(
+                "Por entregar"
+                if manual
+                else "Entregado"
+            )
+        )
+
+        log.insert(0, order)
+
+        await write(s, rev, d)
+
+        result = (
+            "Entrega manual pendiente"
+            if manual
+            else f"Entrega DEMO-{rev+1}"
+        )
+
+        return (
+            f"🧪 Pedido #{rev+1}\n"
+            f"🛍️ {name}\n"
+            f"💰 Saldo restante: "
+            f"{remaining} {code}\n"
+            f"📦 Stock: {stock-1}\n"
+            f"🚚 {result}",
+            HOME
+        )
+
+    # SOLICITUD DE SALDO
+
+    if pending:
+
+        intro += (
+            "\n⏳ " + stamp(pending)
+            + "\nPanel web → Solicitudes de saldo."
+        )
+
+    else:
+
+        last = next(
+            (
+                x for x in log
+                if "product" not in x
+            ),
+            None
+        )
+
+        if last:
+            intro += (
+                "Última: " + stamp(last) + "\n"
+            )
+
+        intro += (
+            f"\nElige el importe en {code}.\n"
+            "Ejemplo: /150\n"
+            "No envies comprobantes falso."
+        )
+
+    return (
+        intro,
+        [
+            (
+                "📜 Historial",
+                "lab:history"
+            ),
+            ("🛍️ Catálogo", "shop")
+        ] + HOME
+    )
+
+    # PANEL DE SOLICITUDES V11.3
+
+async def panel(s, form, n):
+
+    _, d = await read(s)
+
+    page, section = divmod(n, 4)
+
+    filters = [
+        "Historial",
+        "Pendiente",
+        "Aprobada",
+        "Rechazada"
+    ]
+
+    items = sorted(
+        d["log"],
+        key=lambda x: x["status"] not in (
+            "Pendiente",
+            "Por entregar"
+        )
+    )
+
+    body = (
+        "<p>🧪 seccion privada · "
+        "Hora de Costa Rica</p>"
+    )
+
+    body += " · ".join(
+        f'<a href="?p={PAGE}&amp;n={i}">'
+        f'{label}</a>'
+        for i, label in enumerate([
+            "Historial",
+            "Pendientes",
+            "Aprobadas",
+            "Rechazadas"
+        ])
+    )
+
+    if section:
+
+        items = [
+            x for x in items
+            if x["status"] == filters[section]
+        ]
+
+    body += (
+        f"<h2>{filters[section]} "
+        f"({len(items)})</h2>"
+    )
+
+    for x in items[page*12:page*12+12]:
+
+        who = f"{x['user']} · ID {x['uid']}"
+
+        body += (
+            "<article>"
+            f"<b>{escape(x['name'])} · "
+            f"{escape(stamp(x))}</b>"
+            f"<p>👤 {escape(who)}</p>"
+            f"<small>📅 {escape(x['date'])}</small>"
+        )
+
+        if x["status"] == "Pendiente":
+
+            body += form(
+                PAGE,
+                x["id"],
+                "",
+                "✅ Aprobar",
+                "yes"
+            )
+
+            body += form(
+                PAGE,
+                x["id"],
+                "",
+                "❌ Rechazar",
+                "no"
+            )
+
+        elif x["status"] == "Por entregar":
+
+            body += form(
+                PAGE,
+                x["id"],
+                "",
+                "📦 Entregar",
+                "deliver"
+            )
+
+        elif x["status"] == "Entregado":
+
+            body += (
+                f"<p>DEMO-{x['id']}</p>"
+            )
+
+        body += "</article>"
+
+    if not items:
+        body += "<p>Sin solicitudes.</p>"
+
+    if page:
+
+        body += (
+            f'<a href="?p={PAGE}&amp;n={n-4}">'
+            '← Anterior</a> '
+        )
+
+    if len(items) > (page+1)*12:
+
+        body += (
+            f'<a href="?p={PAGE}&amp;n={n+4}">'
+            'Siguiente →</a>'
+        )
+
+    return body
+
+
+async def decide(s, key, op):
+
+    rev, d = await read(s)
+
+    x = next(
+        (
+            i for i in d["log"]
+            if str(i["id"]) == key
+        ),
+        None
+    )
+
+    if not x:
+        raise ValueError(
+            "Registro desconocido."
+        )
+
+    if (
+        op == "deliver"
+        and x["status"] == "Por entregar"
+    ):
+
+        x["status"] = "Entregado"
+
+        text = (
+            f"Entrega: DEMO-{key}"
+            f" · {x['name']}"
+        )
+
+    elif (
+        op in ("yes", "no")
+        and x["status"] == "Pendiente"
+    ):
+
+        if op == "yes":
+
+            code = x["code"]
+
+            old = funds(
+                d,
+                code,
+                await rates_fn(s)
+            )
+
+            d.update(
+                currency=code,
+                balance=str(
+                    old + Decimal(x["amount"])
+                )
+            )
+
+        x["status"] = (
+            "Aprobada"
+            if op == "yes"
+            else "Rechazada"
+        )
+
+        text = "Solicitud " + stamp(x)
+
+    else:
+
+        raise ValueError(
+            "Ya se procesó. Actualiza el panel."
+        )
+
+    await write(s, rev, d)
+
+    try:
+
+        await send(
+            s,
+            "sendMessage",
+            chat_id=ADMIN_ID,
+            text="🧪 " + text
+        )
+
+    except RuntimeError:
+
+        print(
+            "Aviso no enviado. "
+            "Consulta el historial.",
+            flush=True
+        )
