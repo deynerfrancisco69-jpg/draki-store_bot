@@ -1628,7 +1628,7 @@ async def change(req, s):
 
     if p == PAGE:
 
-          await decide(
+        await decide(
             s,
             key,
             op,
@@ -2720,7 +2720,7 @@ async def panel(s, form, n):
                 "no"
             )
 
-               elif x["status"] == "Por entregar":
+        elif x["status"] == "Por entregar":
 
             body += form(
                 PAGE,
@@ -2748,12 +2748,7 @@ async def panel(s, form, n):
                 f'{escape(content)}</p>'
             )
 
-        elif x["status"] == "Entregado":
-
-            body += (
-                f"<p>DEMO-{x['id']}</p>"
-            )
-
+        
         body += "</article>"
 
     if not items:
@@ -2798,7 +2793,7 @@ async def decide(s, key, op, message=""):
         and x["status"] == "Por entregar"
     ):
 
-                message = message.strip()
+        message = message.strip()
 
         if not message or len(message) > 1500:
             raise ValueError(
