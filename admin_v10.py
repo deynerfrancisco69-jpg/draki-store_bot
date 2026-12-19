@@ -1250,8 +1250,7 @@ async def listing(s, p, n):
             rows = batch
             break
         for r in batch:
-            count = used.get(str(r["id"]), 0)
-            left = max(0, int(r["stock"] or 0) - count)
+            left = available(data, r["id"], r)
             if mode and (left > 0) != (mode == "gt.0"):
                 continue
             if skip:
@@ -2202,6 +2201,35 @@ send = None
 rates_fn = None
 
 
+def units(d, pid):
+    raw = d.get("auto_text", {}).get(str(pid), "")
+    lines = raw.strip().splitlines()
+    if not lines or lines[0].strip() != "#unicos":
+        return None
+
+    sent = {
+        x["delivery"].strip() for x in d.get("log", [])
+        if x.get("delivery") and str(x.get("product")) == str(pid)
+    }
+
+    return list(dict.fromkeys(
+        v for line in lines[1:]
+        if (v := line.strip()) and v not in sent
+    ))
+
+
+def available(d, pid, p):
+    used = d["used"].get(str(pid), 0)
+    left = max(0, int(p["stock"] or 0) - used)
+
+    if p["delivery_type"] == "automatic":
+        queue = units(d, pid)
+        if queue is not None:
+            return min(left, len(queue))
+
+    return left
+
+
 async def read(s):
 
     rows = await api(
@@ -2506,7 +2534,7 @@ async def private(s, user, action):
 
         used = d["used"].get(pid, 0)
 
-        stock = int(p["stock"] or 0) - used
+        stock = available(d, pid, p)
 
         if stock <= 0:
             raise ValueError(
@@ -2615,7 +2643,8 @@ async def private(s, user, action):
             msg = d.get("auto_text", {}).get(pid, "").strip()
             if not msg:
                 raise ValueError("Falta configurar la entrega automática.")
-            order["delivery"] = msg
+                        queue = units(d, pid)
+            order["delivery"] = msg if queue is None else queue[0]
 
         log.insert(0, order)
 
