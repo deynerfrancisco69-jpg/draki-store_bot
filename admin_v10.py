@@ -1628,7 +1628,12 @@ async def change(req, s):
 
     if p == PAGE:
 
-        await decide(s, key, op)
+          await decide(
+            s,
+            key,
+            op,
+            d.get("delivery", "")
+        )
 
         return v.redirect(PAGE)
 
@@ -2715,14 +2720,32 @@ async def panel(s, form, n):
                 "no"
             )
 
-        elif x["status"] == "Por entregar":
+               elif x["status"] == "Por entregar":
 
             body += form(
                 PAGE,
                 x["id"],
-                "",
-                "📦 Entregar",
+                field(
+                    "delivery",
+                    "Mensaje",
+                    x.get("delivery", ""),
+                    1500,
+                    True
+                ),
+                "📦 Enviar por Telegram",
                 "deliver"
+            )
+
+        elif x["status"] == "Entregado":
+
+            content = (
+                x.get("delivery")
+                or f"DEMO-{x['id']}"
+            )
+
+            body += (
+                '<p style="white-space:pre-wrap">'
+                f'{escape(content)}</p>'
             )
 
         elif x["status"] == "Entregado":
@@ -2753,7 +2776,7 @@ async def panel(s, form, n):
     return body
 
 
-async def decide(s, key, op):
+async def decide(s, key, op, message=""):
 
     rev, d = await read(s)
 
