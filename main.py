@@ -2023,6 +2023,234 @@ async def handle(session, update):
         update
     )
 
+# DRAKI STORE - MAQUETA VISUAL
+
+from decimal import Decimal as D
+from time import monotonic as reloj
+import re
+
+pantalla_base = screen
+entrada_base = handle
+ensayos = {}
+
+
+async def screen(session, user, action):
+
+    texto, botones = await pantalla_base(
+        session, user, action
+    )
+
+    if action == "wallet":
+        botones = botones + [
+            (
+                "🧪 Solicitar saldo · Demo",
+                "vista:inicio"
+            )
+        ]
+
+    return texto, botones
+
+
+async def handle(session, update):
+
+    cb = update.get("callback_query") or {}
+
+    m = (
+        cb.get("message")
+        or update.get("message")
+        or {}
+    )
+
+    uid = (cb or m).get("from", {}).get("id")
+    chat = m.get("chat", {})
+
+    if (
+        not uid
+        or chat.get("type") != "private"
+        or chat.get("id") != uid
+    ):
+        return await entrada_base(session, update)
+
+    raw = "" if cb else m.get("text", "").strip()
+    boton = cb.get("data", "")
+
+    if cb or raw.startswith("/"):
+        ensayos.pop(uid, None)
+
+    if not (
+        boton.startswith("vista:")
+        or raw == "/simular"
+        or uid in ensayos
+    ):
+        return await entrada_base(session, update)
+
+    if cb:
+        await tg(
+            session,
+            "answerCallbackQuery",
+            callback_query_id=cb["id"]
+        )
+
+    for k, datos in list(ensayos.items()):
+        if k != uid and datos[0] <= reloj():
+            ensayos.pop(k, None)
+
+    aviso = (
+        "No enviar comprobantes falsos.\n\n"
+    )
+
+    opciones = [
+        ("🔄 Volver a empezar", "vista:inicio"),
+        ("❌ Salir", "vista:fin")
+    ]
+
+    bancos = {
+        "vista:a": "Transferencia SPEI · DEMO-A",
+        "vista:b": "Binance · DEMO-B"
+    }
+
+    if raw == "/recargar" or boton == "vista:inicio":
+
+        texto = (
+            "🐉 DRAKI STORE\n\n"
+            "Elige.\n"
+            "No hay cuentas ni pagos."
+        )
+
+        opciones = [
+            (v, k)
+            for k, v in bancos.items()
+        ] + [
+            ("❌ Salir", "vista:fin")
+        ]
+
+    elif boton in bancos:
+
+        filas = await db(
+            session,
+            "profiles",
+            telegram_id=f"eq.{uid}",
+            select="display_currency",
+            limit="1"
+        )
+
+        tasas = await get_rates(session)
+
+        moneda = (
+            filas[0].get("display_currency")
+            if filas else None
+        )
+
+        if not tasas.get(moneda, {}).get("active"):
+            moneda = "USD"
+
+        if not all(
+            tasas.get(c, {}).get("manual_rate")
+            for c in ("MXN", moneda)
+        ):
+
+            texto = "Falta una tasa de conversión."
+
+        else:
+
+            minimo = money(
+                50,
+                "MXN",
+                moneda,
+                tasas
+            )
+
+            dec = int(tasas[moneda]["decimals"])
+
+            ensayos[uid] = (
+                reloj() + 180,
+                moneda,
+                minimo,
+                dec,
+                bancos[boton]
+            )
+
+            texto = (
+                bancos[boton]
+                + "\n\n💰 ¿Cuánto quieres recargar en "
+                + moneda
+                + "?\n\nMínimo: "
+                + minimo
+                + "\nSolo escribe el número."
+                + "\n\n⏳ Tienes 3 minutos."
+            )
+
+    elif boton == "vista:fin":
+
+        texto = (
+            "Tiempo acabado.\n"
+            "Tu saldo sigue igual."
+        )
+
+        opciones = [
+            ("💰 Mi saldo", "wallet")
+        ]
+
+    elif uid in ensayos:
+
+        fin, moneda, minimo, dec, banco = ensayos[uid]
+
+        valor = raw.replace(",", ".")
+
+        if reloj() >= fin:
+
+            ensayos.pop(uid)
+
+            texto = (
+                "⏳ Tiempo agotado.\n"
+                "Vuelve a empezar."
+            )
+
+        elif (
+            not re.fullmatch(
+                r"[0-9]{1,12}(\.[0-9]+)?",
+                valor
+            )
+            or len(valor.partition(".")[2]) > dec
+            or D(valor) <= 0
+            or D(valor) < D(minimo.split()[0])
+        ):
+
+            texto = (
+                f"❌ Escribe un número desde {minimo}.\n"
+                f"Máximo {dec} decimales."
+            )
+
+        else:
+
+            ensayos.pop(uid)
+
+            texto = (
+                f"🏦 {banco}\n"
+                f"💰 Importe: "
+                f"{D(valor):.{dec}f} {moneda}\n\n"
+                "📄 Comprobante · DEMO-000\n\n"
+                "Así se verían los dos resultados:\n\n"
+                f"✅ Aprobada · +{D(valor):.{dec}f} "
+                f"{moneda} \n\n"
+                "❌ Rechazada · ilegible. "
+                "Sin cambios.\n\n"
+                "No se creó ninguna solicitud."
+            )
+
+    else:
+
+        texto = "Vuelve a iniciar."
+
+    await tg(
+        session,
+        "sendMessage",
+        chat_id=uid,
+        text=aviso + texto,
+        reply_markup=keyboard(opciones)
+    )
+
+
 if __name__ == '__main__':
     web.run_app(
         app,
