@@ -1119,6 +1119,7 @@ async def screen(session, user, action):
             f"💱 {t[7]}: {target}",
             [
                 ("💱 " + t[7], "currency"),
+                ("➕ Solicitar saldo", "demo:list"),
                 ("🏠 " + t[13], "home")
             ]
         )
@@ -1568,6 +1569,82 @@ async def screen(session, user, action):
         ]
         or action.startswith("s:")
     )
+
+        if not closed and action.startswith("demo:"):
+
+        methods = c.get("demo_methods") or []
+
+        options = sorted(
+            enumerate(methods),
+            key=lambda x: x[1]["pos"]
+        )
+
+        active = {
+            str(i): m
+            for i, m in options
+            if m.get("on")
+        }
+
+
+        note = c.get("demo_note") or ""
+
+        back = [
+            ("⬅️ Mi saldo", "wallet")
+        ]
+
+        key = action[5:]
+
+        if key not in active:
+
+            buttons = [
+                (m["name"], "demo:"+i)
+                for i, m in active.items()
+            ]
+
+            title = (
+                "Elige un método"
+                if buttons
+                else "Sin métodos activos"
+            )
+
+            return (
+                f"💰 {title}\n\n"
+                f"{notice}\n"
+                f"{note}",
+                buttons + back
+            )
+
+        m = active[key]
+
+        msg = (
+            f"{m['name']}\n\n"
+            f"{notice}\n"
+            f"{note}\n\n"
+            f"Referencia: DEMO-{m['ref']}\n\n"
+            f"{m['info']}"
+        )
+
+        if m.get("logo"):
+
+            try:
+
+                await tg(
+                    session,
+                    "sendPhoto",
+                    chat_id=user["id"],
+                    photo=m["logo"]
+                )
+
+            except RuntimeError:
+
+                msg += "\n\nLogo no disponible."
+
+        return (
+            msg,
+            [
+                ("⬅️ Métodos", "demo:list")
+            ] + back
+        )
 
     if not closed and not special:
         return await screen_v6(
