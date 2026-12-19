@@ -1745,6 +1745,61 @@ async def screen(session, user, action):
         action
     )
 
+# DRAKI STORE V9 - PANEL WEB
+
+import admin_web
+
+admin_web.install(
+    app,
+    SESSION
+)
+
+handle_v8 = handle
+
+
+async def handle(session, update):
+
+    message = update.get(
+        "message",
+        {}
+    )
+
+    user = message.get(
+        "from",
+        {}
+    )
+
+    chat = message.get(
+        "chat",
+        {}
+    )
+
+    text = message.get(
+        "text",
+        ""
+    ).strip()
+
+    # COMANDO PRIVADO DEL ADMINISTRADOR
+
+    if (
+        text == "/panel"
+        and user.get("id") == ADMIN
+        and chat.get("id") == ADMIN
+        and chat.get("type") == "private"
+    ):
+
+        await admin_web.issue(
+            session,
+            tg
+        )
+
+        return
+
+    return await handle_v8(
+        session,
+        update
+    )
+
 if __name__ == '__main__':
     web.run_app(
         app,
