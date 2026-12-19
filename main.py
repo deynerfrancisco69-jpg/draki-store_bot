@@ -1119,7 +1119,9 @@ async def screen(session, user, action):
             f"💱 {t[7]}: {target}",
             [
                 ("💱 " + t[7], "currency"),
-                ("➕ Solicitar saldo", "demo:list"),
+                                *([
+                    ("Saldo", "lab:view")
+                ] if uid == ADMIN else []),
                 ("🏠 " + t[13], "home")
             ]
         )
@@ -1570,7 +1572,120 @@ async def screen(session, user, action):
         or action.startswith("s:")
     )
 
-    if not closed and action.startswith("demo:"):
+       if not closed and action.startswith("lab:"):
+
+        back = [("⬅️ Mi saldo", "wallet")]
+
+        if not owner:
+            return "Solo para administración.", back
+
+        state = c.get("lab_state", "inicio")
+
+        moves = {
+            ("inicio", "lab:ask"): "pendiente",
+            ("aprobada", "lab:buy"): "comprada",
+            ("rechazada", "lab:reset"): "inicio",
+            ("comprada", "lab:reset"): "inicio"
+        }
+
+        dest = moves.get((state, action))
+
+        if dest:
+
+            from admin_products import api
+
+            rows = await api(
+                session,
+                "store_config",
+                "PATCH",
+                {"lab_state": dest},
+                id="eq.1",
+                lab_state="eq." + state
+            )
+
+            if not rows:
+                return (
+                    "El estado cambió.",
+                    [("Actualizar", "lab:view")]
+                )
+
+            state = dest
+
+        rates = await get_rates(session)
+
+        profiles = await db(
+            session,
+            "profiles",
+            telegram_id=f"eq.{ADMIN}",
+            limit="1"
+        )
+
+        target = (
+            profiles[0].get("display_currency")
+            if profiles else None
+        )
+
+        if not rates.get(target, {}).get("active"):
+            target = "USD"
+
+        def show(n):
+            return money(n, "USD", target, rates)
+
+        amount = {
+            "aprobada": 10,
+            "comprada": 7
+        }.get(state, 0)
+
+        text = (
+            f"🧪 Aprobaciones · {state}\n"
+            f"💰 Saldo: {show(amount)}\n"
+        )
+
+        buttons = []
+
+        if state == "inicio":
+
+            buttons.append(
+                (f"Solicitar {show(10)}", "lab:ask")
+            )
+
+        elif state == "pendiente":
+
+            text += (
+                "Revisa la solicitud en "
+                "Tienda y soporte."
+            )
+
+            buttons.append(
+                ("🔄 Actualizar", "lab:view")
+            )
+
+        elif state == "aprobada":
+
+            text += (
+                f"Producto · {show(3)}"
+                " · Stock 1"
+            )
+
+            buttons.append(
+                ("🛒 Compra", "lab:buy")
+            )
+
+        else:
+
+            if state == "comprada":
+                text += (
+                    "Stock 0 · Entrega: "
+                    "DEMO-001"
+                )
+
+            buttons.append(
+                ("🔄 Reiniciar", "lab:reset")
+            )
+
+        return text, buttons + back
+
+    if owner and not closed and action.startswith("demo:"):
 
         methods = c.get("demo_methods") or []
 
