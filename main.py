@@ -686,7 +686,101 @@ app = web.Application(
 app.cleanup_ctx.append(startup)
 app.router.add_get('/', health)
 app.router.add_post('/telegram', webhook)
+# DRAKI STORE V2 - ADMINISTRACIÓN
 
+from admin_products import (
+    admin_action,
+    admin_text,
+    clear_state
+)
+
+original_handle = handle
+
+
+async def handle(session, update):
+    cb = update.get("callback_query", {})
+
+    msg = (
+        cb.get("message")
+        or update.get("message", {})
+    )
+
+    user = (
+        cb.get("from")
+        or msg.get("from", {})
+    )
+
+    chat = msg.get("chat", {})
+
+    if (
+        user.get("id") != ADMIN
+        or chat.get("type") != "private"
+        or chat.get("id") != ADMIN
+    ):
+        return await original_handle(
+            session,
+            update
+        )
+
+    result = None
+
+    if cb:
+        action = cb.get("data", "")
+
+        if action == "a:0" or action.startswith("p:"):
+            try:
+                await tg(
+                    session,
+                    "answerCallbackQuery",
+                    callback_query_id=cb["id"]
+                )
+            except RuntimeError:
+                pass
+
+            result = await admin_action(
+                session,
+                user,
+                action
+            )
+
+        else:
+            await clear_state(session)
+
+    else:
+        text = msg.get("text", "").strip()
+
+        if text.startswith("/"):
+            await clear_state(session)
+
+        elif text:
+            result = await admin_text(
+                session,
+                user,
+                text
+            )
+
+    if result is None:
+        return await original_handle(
+            session,
+            update
+        )
+
+    text, buttons = result
+
+    data = {
+        "chat_id": chat["id"],
+        "text": text,
+        "reply_markup": keyboard(buttons)
+    }
+
+    if cb:
+        data["message_id"] = msg["message_id"]
+
+    await tg(
+        session,
+        "editMessageText" if cb else "sendMessage",
+        **data
+    )
 if __name__ == '__main__':
     web.run_app(
         app,
