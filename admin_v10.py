@@ -2775,13 +2775,45 @@ async def decide(s, key, op):
         and x["status"] == "Por entregar"
     ):
 
-        x["status"] = "Entregado"
+                message = message.strip()
 
-        text = (
-            f"Entrega: DEMO-{key}"
-            f" · {x['name']}"
-        )
+        if not message or len(message) > 1500:
+            raise ValueError(
+                "Escribe entre 1 y 1500 caracteres."
+            )
 
+        x["delivery"] = message
+        x["status"] = "Enviando"
+
+        await write(s, rev, d)
+
+        try:
+
+            await send(
+                s,
+                "sendMessage",
+                chat_id=ADMIN_ID,
+                text=(
+                    f"📦 Entrega #{key}"
+                    f" · {x['name']}\n\n"
+                    f"{message}"
+                )
+            )
+
+            x["status"] = "Entregado"
+
+        except RuntimeError:
+
+            x["status"] = "Por entregar"
+
+        await write(s, rev + 1, d)
+
+        if x["status"] == "Por entregar":
+            raise ValueError(
+                "Revisa Telegram antes de reintentar el envío."
+            )
+
+        return
     elif (
         op in ("yes", "no")
         and x["status"] == "Pendiente"
