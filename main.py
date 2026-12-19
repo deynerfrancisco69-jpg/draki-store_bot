@@ -1231,6 +1231,157 @@ async def screen(session, user, action):
         user,
         action
     )
+    # DRAKI STORE V5 - CARTERA
+
+from admin_wallet import (
+    wallet_action,
+    wallet_text,
+    customer_movements
+)
+
+import admin_users
+
+screen_v4 = screen
+users_action_v4 = users_action
+users_text_v4 = users_text
+user_details_v4 = admin_users.user_details
+
+
+# AGREGAR CARTERA A LOS PERFILES
+
+async def user_details_v5(session, uid):
+    text, buttons = await user_details_v4(
+        session,
+        uid
+    )
+
+    if "🐉" in text:
+        buttons = [
+            ("💰 Cartera", f"u:w:pick:view:{uid}"),
+            ("📊 Movimientos", f"u:w:userlogs:{uid}:0")
+        ] + buttons
+
+    return text, buttons
+
+
+admin_users.user_details = user_details_v5
+
+
+# BOTONES ADMINISTRATIVOS
+
+async def users_action(session, user, action):
+    if action.startswith("u:w:"):
+        return await wallet_action(
+            session,
+            user,
+            action
+        )
+
+    return await users_action_v4(
+        session,
+        user,
+        action
+    )
+
+
+# TEXTOS ADMINISTRATIVOS
+
+async def users_text(session, user, text):
+    result = await wallet_text(
+        session,
+        user,
+        text
+    )
+
+    if result is not None:
+        return result
+
+    return await users_text_v4(
+        session,
+        user,
+        text
+    )
+
+
+# PANTALLAS DE CARTERA
+
+async def screen(session, user, action):
+    uid = user["id"]
+
+    if action == "a:1":
+        if uid != ADMIN:
+            return await screen_v4(
+                session,
+                user,
+                "home"
+            )
+
+        return await wallet_action(
+            session,
+            user,
+            action
+        )
+
+    if action.startswith("mov:"):
+        profiles = await db(
+            session,
+            "profiles",
+            telegram_id=f"eq.{uid}",
+            limit="1"
+        )
+
+        if not profiles:
+            return PROMPT, LANG_BUTTONS
+
+        page = int(action.split(":")[1])
+
+        return await customer_movements(
+            session,
+            profiles[0],
+            page
+        )
+
+    if action in ["wallet", "history"]:
+        profiles = await db(
+            session,
+            "profiles",
+            telegram_id=f"eq.{uid}",
+            limit="1"
+        )
+
+        if not profiles:
+            return PROMPT, LANG_BUTTONS
+
+        profile = profiles[0]
+
+        labels = {
+            "es": "📜 Movimientos",
+            "en": "📜 Transactions",
+            "pt": "📜 Movimentações"
+        }
+
+        label = labels.get(
+            profile.get("language"),
+            labels["es"]
+        )
+
+        text, buttons = await screen_v4(
+            session,
+            user,
+            action
+        )
+
+        buttons = [
+            (label, "mov:0")
+        ] + buttons
+
+        return text, buttons
+
+    return await screen_v4(
+        session,
+        user,
+        action
+    )
 if __name__ == '__main__':
     web.run_app(
         app,
