@@ -1225,7 +1225,7 @@ async def screen(session, user, action):
             else t[19]
         )
 
-                visible_stock = product["stock"]
+        visible_stock = product["stock"]
 
         if uid == ADMIN:
 
