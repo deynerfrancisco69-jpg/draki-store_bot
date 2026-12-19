@@ -1570,7 +1570,7 @@ async def screen(session, user, action):
         or action.startswith("s:")
     )
 
-        if not closed and action.startswith("demo:"):
+    if not closed and action.startswith("demo:"):
 
         methods = c.get("demo_methods") or []
 
