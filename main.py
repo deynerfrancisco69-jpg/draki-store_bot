@@ -2104,9 +2104,9 @@ async def handle(session, update):
         ("❌ Salir", "vista:fin")
     ]
 
-        bancos = {
-        "vista:a": "🏦 Binance Pay",
-        "vista:b": "🏦 Tranferencia SPEI"
+    bancos = {
+        "vista:a": "🏦 Banco draki",
+        "vista:b": "🏦 banco store"
     }
 
     ejemplos = {
