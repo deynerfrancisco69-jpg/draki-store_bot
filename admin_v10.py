@@ -526,8 +526,9 @@ async def summary(s):
             for x in rows
         )
         for d in days
-    peak = max(1, max(nums))
     ]
+
+    peak = max(1, max(nums))
 
     body += """
     <article>
