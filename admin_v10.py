@@ -3496,7 +3496,7 @@ async def notify(s, dest, text, keys=None):
             s,
             "sendMessage",
             chat_id=dest,
-            text="🧪 PRUEBA\n" + text[:4000],
+            text=text[:4000],
             reply_markup=keyboard(
                 keys or [
                     ("🏠 Inicio", "home")
