@@ -1267,7 +1267,7 @@ async def screen(session, user, action):
         )
 
         try:
-            _, datos = await admin_web.read(session)
+            _, datos = await admin_web.combined(session)
 
             stock = admin_web.available(
                 datos,
@@ -1365,6 +1365,19 @@ async def user_details_v5(session, uid):
     )
 
     if "🐉" in text:
+
+        b = await demo(
+            session,
+            int(uid),
+            "balance"
+        )
+
+        text = (
+            f"🧪 Saldo: {b['balance']} USD\n"
+            "Datos del sistema anterior\n\n"
+            + text
+        )
+
         buttons = [
             ("💰 Cartera", f"u:w:pick:view:{uid}"),
             ("📊 Movimientos", f"u:w:userlogs:{uid}:0")
@@ -2678,7 +2691,7 @@ async def screen(s, user, action):
 
     # ADMINISTRADOR
 
-    if action == "home" and user["id"] == ADMIN:
+    if action in ("home", "admin") and user["id"] == ADMIN:
 
         buttons = [
             ("🧪 Pendientes", "pr:queue")
@@ -2696,6 +2709,8 @@ async def screen(s, user, action):
 
 async def handle(s, update):
 
+    w = admin_web
+
     cb = update.get("callback_query") or {}
 
     m = (
@@ -2704,11 +2719,18 @@ async def handle(s, update):
         or {}
     )
 
-    uid = (cb or m).get("from", {}).get("id")
+    user = (cb or m).get("from", {})
+
+    uid = user.get("id")
 
     chat = m.get("chat", {})
 
-    key = cb.get("data", "")
+    if (
+        not uid
+        or chat.get("type") != "private"
+        or chat.get("id") != uid
+    ):
+        return
 
     raw = (
         ""
@@ -2718,39 +2740,104 @@ async def handle(s, update):
 
     cmd, _, arg = raw.partition(" ")
 
-    commands = {
-        "/recargar": "top",
-        "/pedidos": "list",
-        "/pendientes": "queue",
-        "/saldo": "balance"
-    }
+    key = cb.get("data", "")
 
-    if key.startswith("pr:"):
-
-        op, _, arg = key[3:].partition(":")
-
-    elif key in ("history", "vista:inicio") or key.startswith("mov:"):
-
-        op = (
-            "help"
-            if key == "vista:inicio"
-            else "list"
-        )
-
-    elif cmd in commands:
-
-        op = commands[cmd]
-
-    else:
-
-        return await old_handle(s, update)
+    f = w.flows.get(uid, {})
 
     if (
-        not uid
-        or chat.get("type") != "private"
-        or chat.get("id") != uid
+        not key
+        and not cmd.startswith("/")
+        and f.get("step") == "confirm"
     ):
-        return
+
+        return await w.notify(
+            s,
+            uid,
+            "Confirmá con el botón de compra."
+        )
+
+    if key or cmd.startswith("/"):
+
+        if not key.startswith("lab:ok:"):
+            w.flows.pop(uid, None)
+
+    # HISTORIAL ADMINISTRATIVO
+
+    if key.startswith("u:history:") and uid == ADMIN:
+
+        bits = key.split(":")
+
+        if (
+            len(bits) == 5
+            and bits[2] in ("topups", "orders")
+        ):
+
+            key = (
+                "ap:find:"
+                + bits[3]
+                + ":"
+                + bits[2]
+                + ":"
+                + bits[4]
+            )
+
+    # NAVEGACIÓN
+
+    if (
+        key in ("history", "pr:list")
+        or key.startswith("mov:")
+        or cmd == "/pedidos"
+    ):
+
+        key = "lab:history"
+
+    elif key in ("pr:help", "vista:inicio"):
+
+        key = "lab:view"
+
+    elif key.startswith("pr:quote:"):
+
+        key = "lab:item:" + key[9:]
+
+    elif cmd == "/recargar":
+
+        key = (
+            "lab:set:" + arg
+            if arg
+            else "lab:view"
+        )
+
+    elif cmd == "/saldo":
+
+        key = "wallet"
+
+    elif (
+        cmd == "/pendientes"
+        or key in (
+            "a:3",
+            "pr:queue",
+            "p:orders"
+        )
+    ):
+
+        key = "ap:0"
+
+    elif (
+        not key
+        and not cmd.startswith("/")
+        and f
+    ):
+
+        key = "input"
+
+    elif not key.startswith(
+        ("ap:", "lab:", "pr:")
+    ):
+
+        return await old_handle(
+            s,
+            update
+        )
 
     if cb:
 
@@ -2760,300 +2847,345 @@ async def handle(s, update):
             callback_query_id=cb["id"]
         )
 
-    async def send(text, buttons=None, dest=uid):
+    async def reply(text, keys=None):
 
-        try:
+        await w.notify(
+            s,
+            uid,
+            text,
+            keys
+        )
 
-            await tg(
+    try:
+
+        if key == "wallet":
+
+            text, keys = await screen(
                 s,
-                "sendMessage",
-                chat_id=dest,
-                text=(
-                    "🧪prueba sin dinero real\n\n"
-                    + text
-                ),
-                reply_markup=keyboard(
-                    (buttons or [])
-                    + [("🏠 Inicio", "home")]
-                )
+                user,
+                "wallet"
             )
 
-        except RuntimeError:
-
-            print(
-                "Aviso pendiente. Revisar historial.",
-                flush=True
+            return await reply(
+                text,
+                keys
             )
 
-    # HISTORIAL Y ADMINISTRACIÓN
+        # PANEL ADMINISTRATIVO
 
-    if op in ("list", "queue"):
+        if (
+            key.startswith("ap:")
+            or (
+                key == "input"
+                and "decision" in f
+            )
+        ):
 
-        r = await demo(s, uid, op)
-
-        if "error" in r:
-            return await send(r["error"])
-
-        lines = []
-        buttons = []
-
-        for row in r.get("rows") or []:
-
-            i = row["id"]
-
-            who = (
-                f" · Usuario {row['uid']}"
-                if op == "queue"
-                else ""
+            w.check(
+                uid == ADMIN,
+                "Solo administrador."
             )
 
-            lines.append(
-                f"📦 #{i} {row['title'][:70]}\n"
-                f"💰 {row['label']}\n"
-                f"📌 {row['state']}{who}\n"
-            )
+            if key == "input":
 
-            if op == "queue":
-
-                ok, no = (
-                    ("Completar", "Cancelar")
-                    if row["pid"]
-                    else ("Aprobar", "Rechazar")
+                w.check(
+                    w.v.clock() < f["until"],
+                    "Tiempo agotado."
                 )
 
-                buttons += [
-                    (
-                        f"✅ {ok} #{i}",
-                        f"pr:yes:{i}"
-                    ),
-                    (
-                        f"❌ {no} #{i}",
-                        f"pr:no:{i}"
+                await w.resolve(
+                    s,
+                    f["id"],
+                    f["decision"],
+                    raw
+                )
+
+                w.flows.pop(uid, None)
+
+                return
+
+            parts = key.split(":")
+
+            op = parts[1]
+
+            # PEDIDOS DE UN USUARIO
+
+            if op == "find":
+
+                target, kind, page = parts[2:5]
+
+                w.check(
+                    target.isdigit()
+                    and int(target) > 0
+                    and page.isdigit(),
+                    "Revisá el usuario."
+                )
+
+                rows = [
+                    x for x in await w.records(
+                        s,
+                        int(target)
+                    )
+                    if ("product" in x)
+                    == (kind == "orders")
+                ]
+
+                i = int(page)
+
+                base = (
+                    f"ap:find:{target}:{kind}:"
+                )
+
+                keys = []
+
+                if i:
+
+                    keys.append(
+                        (
+                            "⬅️ Anterior",
+                            base + str(i-1)
+                        )
+                    )
+
+                if i + 1 < len(rows):
+
+                    keys.append(
+                        (
+                            "Siguiente ➡️",
+                            base + str(i+1)
+                        )
+                    )
+
+                return await reply(
+                    w.detail(rows[i])
+                    if i < len(rows)
+                    else "Sin registros.",
+                    keys + [
+                        ("⚙️ Admin", "admin")
+                    ]
+                )
+
+            # LISTA DE PENDIENTES
+
+            if op.isdigit():
+
+                rows = [
+                    x for x in await w.records(s)
+                    if x["status"] in (
+                        "Pendiente",
+                        "Por entregar"
                     )
                 ]
 
-        return await send(
-            "\n".join(lines)
-            or "📭 Sin movimientos.",
-            buttons
-        )
+                i = int(op)
 
-    # CONFIRMACIONES
+                if not rows:
 
-    if op in ("buy", "yes", "no") and arg.isdigit():
+                    return await reply(
+                        "✅ Sin pendientes."
+                    )
 
-        r = await demo(
-            s,
-            uid,
-            op,
-            id=int(arg)
-        )
+                i = min(i, len(rows)-1)
 
-    elif op in (
-        "balance",
-        "help",
-        "top",
-        "quote"
-    ):
+                x = rows[i]
 
-        rows = await db(
-            s,
-            "profiles",
-            telegram_id=f"eq.{uid}",
-            limit="1"
-        )
+                k = x["id"]
 
-        if not rows:
-            return await send(
-                "Primero usá /start."
-            )
+                keys = []
 
-        rates = await get_rates(s)
+                if x.get("fid"):
 
-        cur = (
-            rows[0].get("display_currency")
-            or "USD"
-        )
+                    keys += [
+                        (
+                            "📎 Comprobante",
+                            "ap:proof:" + k
+                        ),
+                        (
+                            "✅ Aprobar",
+                            "ap:yes:" + k
+                        )
+                    ]
 
-        if not rates.get(cur, {}).get("active"):
-            cur = "USD"
+                if "product" in x:
 
-        # CONSULTAR SALDO
+                    keys += [
+                        (
+                            "📦 Entregar",
+                            "ap:deliver:" + k
+                        ),
+                        (
+                            "❌ Cancelar",
+                            "ap:refund:" + k
+                        )
+                    ]
 
-        if op == "balance":
+                else:
 
-            b = await demo(s, uid, "balance")
+                    keys += [
+                        (
+                            "❌ Rechazar",
+                            "ap:no:" + k
+                        )
+                    ]
 
-            return await send(
-                "💰 Saldo disponible: "
-                + money(
-                    b["balance"],
-                    "USD",
-                    cur,
-                    rates
-                )
-            )
+                if i:
 
-        data = {
-            "ref": str(update["update_id"])
-        }
+                    keys.append(
+                        (
+                            "⬅️ Anterior",
+                            f"ap:{i-1}"
+                        )
+                    )
 
-        # CONSULTAR PRODUCTO
+                if i + 1 < len(rows):
 
-        if op == "quote" and arg.isdigit():
+                    keys.append(
+                        (
+                            "Siguiente ➡️",
+                            f"ap:{i+1}"
+                        )
+                    )
 
-            products = await db(
-                s,
-                "products",
-                id="eq." + arg,
-                limit="1"
-            )
-
-            if not products:
-                return await send(
-                    "Producto no disponible."
+                return await reply(
+                    w.detail(x),
+                    keys + [
+                        ("🏠 Inicio", "home")
+                    ]
                 )
 
-            x = products[0]
+            k = parts[2]
 
-            amount = D(str(x["price"]))
-            source = x["currency"]
+            # VER COMPROBANTE
 
-            data.update(
-                pid=int(arg),
-                price=str(amount),
-                code=source
-            )
+            if op == "proof":
 
-        # SOLICITUD DE SALDO
-
-        elif op == "top" and re.fullmatch(
-            r"[0-9]{1,9}([.,][0-9]{1,8})?",
-            arg.strip()
-        ):
-
-            amount = D(
-                arg.strip().replace(",", ".")
-            )
-
-            source = cur
-
-            if (
-                -amount.as_tuple().exponent
-                > rates[cur]["decimals"]
-            ):
-
-                return await send(
-                    "Demasiados decimales."
+                x = next(
+                    (
+                        z for z in await w.records(s)
+                        if z["id"] == k
+                    ),
+                    {}
                 )
+
+                w.check(
+                    x.get("fid"),
+                    "Sin comprobante."
+                )
+
+                photo = x.get("photo")
+
+                return await tg(
+                    s,
+                    "sendPhoto"
+                    if photo
+                    else "sendDocument",
+                    chat_id=ADMIN,
+                    **{
+                        (
+                            "photo"
+                            if photo
+                            else "document"
+                        ): x["fid"]
+                    }
+                )
+
+            # APROBAR SOLICITUD
+
+            if op == "yes":
+
+                return await w.resolve(
+                    s,
+                    k,
+                    op
+                )
+
+            # ENTREGAR O RECHAZAR
+
+            w.check(
+                op in (
+                    "deliver",
+                    "no",
+                    "refund"
+                ),
+                "Acción inválida."
+            )
+
+            w.flows[uid] = dict(
+                decision=op,
+                id=k,
+                until=w.v.clock() + 300
+            )
+
+            return await reply(
+                "📦 Escribí la entrega ficticia."
+                if op == "deliver"
+                else "📝 Escribí el motivo."
+            )
+
+        # OPERACIONES DEL CLIENTE
+
+        if key == "input":
+
+            action = m
 
         else:
 
-            return await send(
-                "➕ SOLICITAR SALDO\n\n"
-                f"💱 Moneda: {cur}\n\n"
-                "Escribí el importe que deseás "
-                "solicitar utilizando este comando.\n\n"
-                "/recargar 100\n\n"
-                f"Solicitarías 100 {cur} ficticios.\n"
-                "El administrador deberá aprobarlo."
-            )
-
-        # CONVERSIÓN DE MONEDAS
-
-        rate = D(
-            str(
-                rates.get(
-                    source, {}
-                ).get("manual_rate") or 0
-            )
-        )
-
-        if rate <= 0 or amount <= 0:
-
-            return await send(
-                "Revisá el monto o la tasa."
-            )
-
-        usd = (
-            amount
-            * D(str(rates["USD"]["manual_rate"]))
-            / rate
-        )
-
-        r = await demo(
-            s,
-            uid,
-            op,
-            usd=str(usd),
-            label=money(
-                amount,
-                source,
-                cur,
-                rates
-            ),
-            **data
-        )
-
-    else:
-
-        return await send(
-            "Opción inválida."
-        )
-
-    if "error" in r:
-
-        return await send(
-            "❌ " + r["error"]
-        )
-
-    i = r["id"]
-
-    msg = (
-        f"🆔 Operación #{i}\n"
-        f"📦 {r['title'][:100]}\n"
-        f"💰 {r['label']}\n"
-        f"📌 Estado: {r['state']}"
-    )
-
-    # CONFIRMAR COMPRA
-
-    if op == "quote":
-
-        return await send(
-            msg
-            + "\n\n⏳ Vence en 10 minutos.",
-            [
-                (
-                    "✅ Confirmar compra",
-                    f"pr:buy:{i}"
+            w.check(
+                key.startswith(
+                    (
+                        "lab:item:",
+                        "lab:history",
+                        "lab:ok:",
+                        "lab:set:"
+                    )
                 )
-            ]
+                or key in (
+                    "lab:view",
+                    "lab:cancel"
+                ),
+                "Abrí el menú de nuevo."
+            )
+
+            action = key
+
+        text, keys = await w.private(
+            s,
+            user,
+            action,
+            update["update_id"]
         )
 
-    # NOTIFICACIONES
+        if (
+            "Adjunta foto" in text
+            or "Attach photo" in text
+            or "Envie foto" in text
+        ):
 
-    if op in ("top", "buy"):
+            text += (
+                "\nSolo comprobantes ficticios, "
+                "sin datos personales."
+            )
 
-        await send(
-            msg + f"\n👤 Usuario: {uid}",
-            [("⚙️ Gestionar", "pr:queue")],
-            ADMIN
+        await reply(
+            text,
+            keys
         )
 
-    elif r["uid"] != uid:
+    except ValueError as err:
 
-        await send(
-            msg,
-            dest=r["uid"]
+        await reply(str(err))
+
+    except (
+        RuntimeError,
+        KeyError,
+        IndexError,
+        ArithmeticError
+    ):
+
+        await reply(
+            "Revisá el historial antes "
+            "de repetir la operación."
         )
-
-    await send(
-        msg,
-        [
-            ("📦 Movimientos", "pr:list")
-        ]
-    )
 if __name__ == '__main__':
     web.run_app(
         app,
