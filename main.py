@@ -3161,10 +3161,7 @@ async def handle(s, update):
             or "Envie foto" in text
         ):
 
-            text += (
-                "\nSolo comprobantes ficticios, "
-                "sin datos personales."
-            )
+            pass
 
         await reply(
             text,
