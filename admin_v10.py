@@ -515,25 +515,18 @@ async def summary(s):
 
     # ESTADÍSTICAS DIARIAS
 
-    async def daily(d):
-        end = d + timedelta(days=1)
+    rows = [
+        x for x in await records(s)
+        if "product" in x
+    ]
 
-        return await count_rows(
-            s,
-            T,
-            **{
-                "and": (
-                    f"(created_at.gte.{d}T00:00:00-06:00,"
-                    f"created_at.lt.{end}T00:00:00-06:00)"
-                )
-            }
+    nums = [
+        sum(
+            x["day"] == d
+            for x in rows
         )
-
-    nums = await asyncio.gather(
-        *(daily(d) for d in days)
-    )
-
-    peak = max(1, max(nums))
+        for d in days
+    ]
 
     body += """
     <article>
@@ -561,26 +554,21 @@ async def summary(s):
             f'{d:%d/%m}</div>'
         )
 
-    body += "</div></article>"
+    body += "<h2>Últimos pedidos de prueba</h2>"
 
-    rows = await api(
-        s,
-        T,
-        select=v.FIELDS[T],
-        order="id.desc",
-        limit="5"
+    body += "".join(
+        "<article><pre>"
+        + e(detail(x))
+        + "</pre></article>"
+        for x in rows[:5]
     )
-
-    body += "<h2>Últimos pedidos</h2>"
 
     body += (
-        "".join(
-            v.item(T, r)
-            for r in rows
-        )
-        or "<p>Aún no hay pedidos.</p>"
+        '<a href="?p=lab_requests">'
+        'Gestionar pedidos y solicitudes'
+        '</a>'
     )
-
+    
     return body
 
 
@@ -1230,7 +1218,7 @@ async def listing(s, p, n):
             _product_query.get() or {}
         )
 
-        _, data = await read(s)
+        _, data = await combined(s)
         used = data["used"]
 
     mode = params.pop("stock", None)
@@ -1374,6 +1362,8 @@ async def listing(s, p, n):
                 + e(r["language"])
                 + "</p>"
             )
+
+            b += await user_card(s, uid)
 
             if uid != ADMIN_ID:
 
@@ -2281,8 +2271,11 @@ def units(d, pid):
         return None
 
     sent = {
-        x["delivery"].strip() for x in d.get("log", [])
-        if x.get("delivery") and str(x.get("product")) == str(pid)
+        line.strip()
+        for x in d.get("log", [])
+        if x.get("delivery")
+        and str(x.get("product")) == str(pid)
+        for line in x["delivery"].splitlines()
     }
 
     return list(dict.fromkeys(
@@ -2421,35 +2414,72 @@ async def screen(s, user, action):
         )
 
 
-async def private(s, user, action):
+async def private(s, user, action, ref=None):
 
-    rev, d = await read(s)
+    uid = user["id"]
+
+    draft = flows.get(uid, {})
+
+    rev, d = await combined(s)
 
     rates = await rates_fn(s)
 
     profiles = await api(
         s,
         "profiles",
-        telegram_id=f"eq.{ADMIN_ID}",
-        select="display_currency,username,language",
+        telegram_id=f"eq.{uid}",
+        select="display_currency,username,language,blocked",
         limit="1"
     )
 
     profile = profiles[0] if profiles else {}
+
+    check(
+        profile and not profile.get("blocked"),
+        "Revisá /start o tu usuario."
+    )
 
     code = profile.get("display_currency")
 
     if not rates.get(code, {}).get("active"):
         code = "USD"
 
-    balance = funds(d, code, rates)
+    check(
+        not (await config(s))["maintenance"]
+        or (
+            isinstance(action, str)
+            and action.startswith("lab:history")
+        ),
+        "En mantenimiento."
+    )
 
+    info = await api(
+        s,
+        "rpc/demo_bot",
+        "POST",
+        {
+            "u": uid,
+            "op": "balance",
+            "a": {}
+        }
+    )
+
+    balance = convert(
+        info["balance"],
+        "USD",
+        code,
+        rates
+    )
     intro = (
         "➕ Solicitud de saldo\n"
         f"💰 Saldo: {balance} {code}\n"
     )
 
-    log = d["log"]
+    log = [
+        x for x in d["log"]
+        if str(x["id"]).startswith("D")
+        and x["uid"] == uid
+    ]
 
     pending = next(
         (
@@ -2462,52 +2492,23 @@ async def private(s, user, action):
     base = dict(
         id=rev + 1,
         code=code,
-        uid=ADMIN_ID,
+        uid=uid,
         user=(
             profile.get("username")
             or user.get("first_name")
-            or "Admin"
+            or "Usuario"
         ),
         date=datetime.now(
             ZoneInfo("America/Costa_Rica")
         ).strftime("%d/%m/%Y %H:%M")
     )
 
-    # RESTAURAR EXISTENCIAS
-
-    if action == "lab:resetstock":
-
-        return (
-            "¿Restaurar las existencias? "
-            "Se conserva el historial.",
-            [
-                (
-                    "Sí, restaurar",
-                    "lab:restore:" + str(rev)
-                ),
-                ("Cancelar", "lab:view")
-            ]
-        )
-
-    if action == "lab:restore:" + str(rev):
+    if isinstance(action, str):
 
         check(
-            not any(
-                x["status"] in ("Por entregar", "Enviando")
-                for x in log
-            ),
-            "Resuelve primero los pedidos pendientes."
+            not action.startswith("lab:re"),
+            "Usá el inventario del AP."
         )
-        d["used"] = {}
-
-        await write(s, rev, d)
-
-        return (
-            "🧪 Existencias restauradas.",
-            HOME
-        )
-
-    global draft
 
     def tr(es, en, pt):
         return {
@@ -2560,10 +2561,8 @@ async def private(s, user, action):
         )
 
         links = [
-            ("💰 Mi saldo", "wallet"),
-            ("↻ Restaurar stock", "lab:resetstock")
+            ("💰 Mi saldo", "wallet")
         ]
-
         if k:
             links.append(
                 ("⬅️ Anterior", f"lab:history:{k-1}")
@@ -2587,7 +2586,7 @@ async def private(s, user, action):
         if pending:
             return detail(pending), menu
 
-        draft = dict(
+
             step="amount",
             until=v.clock() + 180
         )
@@ -2626,7 +2625,7 @@ async def private(s, user, action):
             "Importe inválido."
         )
 
-        draft = dict(
+        flows[uid] = draft = dict(
             step="proof",
             amount=raw,
             code=code,
@@ -2693,11 +2692,20 @@ async def private(s, user, action):
             mime=kind
         )
 
-        log.insert(0, x)
+        x.update(
+            photo=bool(photos),
+            unique=f.get("file_unique_id") or fid
+        )
 
-        await write(s, rev, d)
+        await register(
+            s,
+            x,
+            ref,
+            rates,
+            rev
+        )
 
-        draft = {}
+        flows.pop(uid, None)
 
         return detail(x), menu
 
@@ -2705,7 +2713,7 @@ async def private(s, user, action):
 
     if a.startswith("lab:item:"):
 
-        draft = dict(
+        flows[uid] = draft = dict(
             pid=a[9:],
             answers=[],
             until=v.clock() + 300,
@@ -2828,7 +2836,7 @@ async def private(s, user, action):
 
     x = dict(
         base,
-        name=p["name_es"][:100],
+        name=p["name_es"],
         product=pid,
         amount=str(cost),
         packs=n,
@@ -2883,6 +2891,7 @@ async def private(s, user, action):
             "Revisa la entrega o reduce la cantidad."
         )
 
+        x["unique_mode"] = queue is not None
         x["delivery"] = msg
 
     # CONFIRMACIÓN
@@ -2919,18 +2928,16 @@ async def private(s, user, action):
         "Confirmación vencida."
     )
 
-    d.update(
-        balance=str(balance - cost),
-        currency=code
+    await register(
+        s,
+        x,
+        ref,
+        rates,
+        rev,
+        p
     )
 
-    d["used"][pid] = d["used"].get(pid, 0) + n
-
-    log.insert(0, x)
-
-    await write(s, rev, d)
-
-    draft = {}
+    flows.pop(uid, None)
 
     return (
         detail(x)
@@ -2959,6 +2966,8 @@ def detail(x):
             None,
             [
                 stamp(x),
+                f"👤 Usuario: {x.get('user', '—')}",
+                f"🆔 Telegram: {x.get('uid', '—')}",
                 x["date"],
                 (
                     x["name"] + " × "
@@ -3051,7 +3060,7 @@ async def receipt(s, fid, kind):
 
 async def panel(s, form, n):
 
-    _, d = await read(s)
+    _, d = await combined(s)
 
     q = _product_query.get() or {}
 
@@ -3189,6 +3198,15 @@ async def panel(s, form, n):
 
 
 async def decide(s, key, op, message=""):
+
+    if key.startswith("D"):
+
+        return await resolve(
+            s,
+            key,
+            op,
+            message
+        )
 
     rev, d = await read(s)
 
@@ -3351,3 +3369,315 @@ async def decide(s, key, op, message=""):
             "Consulta el historial.",
             flush=True
         )
+# =====================================
+# DRAKI STORE - AP SINCRONIZADO
+# =====================================
+
+flows = {}
+
+
+async def rpc2(s, u, op, **a):
+
+    r = await api(
+        s,
+        "rpc/ap_v2",
+        "POST",
+        {
+            "u": u,
+            "op": op,
+            "a": a
+        }
+    )
+
+    check(
+        "error" not in r,
+        r.get("error", "Error")
+    )
+
+    return r
+
+
+async def records(s, uid=0):
+
+    out = []
+
+    result = await rpc2(
+        s,
+        uid,
+        "rows"
+    )
+
+    for row in result["rows"] or []:
+
+        x = dict(row["meta"] or {})
+
+        amount, code = row["label"].split()
+
+        state = {
+            "pendiente": (
+                "Por entregar"
+                if row["pid"]
+                else "Pendiente"
+            ),
+            "completado": "Entregado",
+            "cancelado": "Cancelado",
+            "aprobada": "Aprobada",
+            "rechazada": "Rechazada"
+        }[row["state"]]
+
+        x.update(
+            id="D" + str(row["id"]),
+            uid=row["uid"],
+            status=state,
+            amount=amount,
+            code=code,
+            name=row["title"]
+        )
+
+        x.setdefault(
+            "date",
+            row["created"][:16]
+        )
+
+        if row["pid"]:
+            x["product"] = str(row["pid"])
+
+        x["day"] = datetime.fromisoformat(
+            row["created"]
+        ).astimezone(
+            ZoneInfo("America/Costa_Rica")
+        ).date()
+
+        out.append(x)
+
+    return out
+
+
+# INVENTARIO COMPARTIDO
+
+async def combined(s):
+
+    rev, d = await read(s)
+
+    rows = await records(s)
+
+    for x in rows:
+
+        if (
+            "product" in x
+            and x["status"] != "Cancelado"
+        ):
+
+            k = x["product"]
+
+            d["used"][k] = (
+                d["used"].get(k, 0)
+                + x.get("packs", 1)
+            )
+
+    d["log"] = rows + d["log"]
+
+    return rev, d
+
+
+# NOTIFICACIONES
+
+async def notify(s, dest, text, keys=None):
+
+    from admin_settings import keyboard
+
+    try:
+
+        await send(
+            s,
+            "sendMessage",
+            chat_id=dest,
+            text="🧪 PRUEBA\n" + text[:4000],
+            reply_markup=keyboard(
+                keys or [
+                    ("🏠 Inicio", "home")
+                ]
+            )
+        )
+
+    except RuntimeError:
+
+        print(
+            "Aviso fallido. Revisar historial.",
+            flush=True
+        )
+
+
+# REGISTRAR PEDIDOS Y RECARGAS
+
+async def register(s, x, ref, rates, rev, p=None):
+
+    amount = Decimal(x["amount"])
+    code = x["code"]
+
+    extra = {}
+
+    if p:
+
+        x["kind"] = p["delivery_type"]
+
+        extra = dict(
+            price=str(p["price"]),
+            code=p["currency"]
+        )
+
+        if x["kind"] == "automatic":
+
+            x["codes"] = (
+                x["delivery"].splitlines()
+                if x.get("unique_mode")
+                else []
+            )
+
+    usd = (
+        amount
+        * Decimal(str(rates["USD"]["manual_rate"]))
+        / Decimal(str(rates[code]["manual_rate"]))
+    )
+
+    r = await rpc2(
+        s,
+        x["uid"],
+        "order" if p else "top",
+        ref=str(ref),
+        rev=rev,
+        label=f"{amount} {code}",
+        usd=str(usd),
+        meta=x,
+        **extra
+    )
+
+    x["id"] = "D" + str(r["id"])
+
+    await notify(
+        s,
+        ADMIN_ID,
+        detail(x),
+        [
+            ("📋 Gestionar", "pr:queue")
+        ]
+    )
+
+
+# APROBAR, RECHAZAR Y ENTREGAR
+
+async def resolve(s, key, op, message=""):
+
+    x = next(
+        (
+            z for z in await records(s)
+            if z["id"] == key
+        ),
+        None
+    )
+
+    check(
+        x,
+        "Registro inexistente."
+    )
+
+    if op == "proof" and x.get("fid"):
+
+        return await receipt(
+            s,
+            x["fid"],
+            x["mime"]
+        )
+
+    sale = "product" in x
+
+    check(
+        op in (
+            ("deliver", "refund")
+            if sale
+            else ("yes", "no")
+        ),
+        "Acción inválida."
+    )
+
+    ok = op in ("deliver", "yes")
+
+    note = message.strip()
+
+    if op == "yes":
+
+        check(
+            x.get("fid"),
+            "Falta comprobante. Rechazá la solicitud antigua y pedí otra."
+        )
+
+    else:
+
+        check(
+            0 < len(note) <= (
+                1500 if ok else 200
+            ),
+            "Revisá el mensaje o motivo."
+        )
+
+    meta = (
+        {"delivery": note}
+        if ok
+        else {"reason": note}
+    )
+
+    await rpc2(
+        s,
+        ADMIN_ID,
+        "yes" if ok else "no",
+        id=int(key[1:]),
+        meta=meta
+    )
+
+    x.update(meta)
+
+    x["status"] = {
+        "yes": "Aprobada",
+        "no": "Rechazada",
+        "deliver": "Entregado",
+        "refund": "Cancelado"
+    }[op]
+
+    await notify(
+        s,
+        x["uid"],
+        detail(x)
+    )
+
+    if x["uid"] != ADMIN_ID:
+
+        await notify(
+            s,
+            ADMIN_ID,
+            detail(x),
+            [
+                ("📋 Pendientes", "pr:queue")
+            ]
+        )
+
+
+# SALDO EN PERFIL WEB
+
+async def user_card(s, uid):
+
+    b = await api(
+        s,
+        "rpc/demo_bot",
+        "POST",
+        {
+            "u": uid,
+            "op": "balance",
+            "a": {}
+        }
+    )
+
+    return (
+        f'<p>🧪 Saldo base {e(b["balance"])} USD</p>'
+        f'<a href="?p=lab_requests&q={int(uid)}">'
+        'Movimientos</a>'
+    )
