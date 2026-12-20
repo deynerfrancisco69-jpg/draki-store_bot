@@ -417,6 +417,8 @@ async def screen(session, user, action):
         and all(x.isdigit() for x in parts[1:])
     ):
         cat, page = map(int, parts[1:])
+        if cat:
+            return await lista_familias(session, cat, page, lang)
 
         query = dict(
             active='eq.true',
@@ -1243,30 +1245,57 @@ async def screen(session, user, action):
 
                 visible_stock = "No disponible"
 
-        stock_labels = {
-            "es": "Disponibles",
-            "en": "Available",
-            "pt": "Disponíveis"
+              stock_labels = {
+            "es": (
+                "Disponibles",
+                "Elige una variante",
+                "No disponible"
+            ),
+            "en": (
+                "Available",
+                "Choose a variant",
+                "Unavailable"
+            ),
+            "pt": (
+                "Disponíveis",
+                "Escolha uma variante",
+                "Indisponível"
+            )
         }
+
+        etiqueta, elegir, sin_dato = stock_labels[lang]
+
+        if uid != ADMIN:
+            etiqueta = {
+                "es": "Stock base",
+                "en": "Base stock",
+                "pt": "Estoque base"
+            }[lang]
+
+        if visible_stock == "No disponible":
+            visible_stock = sin_dato
+
+        botones = await opciones_ficha(
+            session,
+            product["category_id"],
+            action[5:],
+            lang
+        )
+
+        if len(botones) == 1:
+            return t[15], botones
+
+        pie = "\n\n"+elegir if len(botones)>2 else ""
 
         return (
             f"🛍️ {name[:100]}\n"
             "━━━━━━━━━━━━━━━━\n\n"
             f"📝 {description[:1500]}\n\n"
             f"💵 {price}\n"
-            f"📦 {stock_labels[lang]}: "
-            f"{visible_stock}\n"
-            f"🚚 {delivery}",
-            [
-                (
-                    "⬅️ " + t[26],
-                    f"list:{product['category_id']}:0"
-                ),
-                ("🏠 " + t[13], "home")
-            ]
+            f"📦 {etiqueta}: {visible_stock}\n"
+            f"🚚 {delivery}{pie}",
+            botones
         )
-
-    return await screen_v3(
         session,
         user,
         action
@@ -2041,23 +2070,48 @@ ensayos = {}
 
 
 async def screen(session, user, action):
+    if user["id"] != ADMIN and (
+        action == "admin"
+        or action.startswith((
+            "a:", "s:", "lab:", "api:",
+            "p:", "u:", "c:"
+        ))
+    ):
+        filas = await db(
+            session,
+            "profiles",
+            telegram_id=f"eq.{user['id']}",
+            select="language",
+            limit="1"
+        )
+
+        lang = filas[0].get("language") if filas else "es"
+
+        msg = {
+            "es": "Acceso privado",
+            "en": "Private access",
+            "pt": "Acesso privado"
+        }
+
+        lang = lang if lang in msg else "es"
+
+        return (
+            "🔒 " + msg[lang],
+            [("🏠 " + TEXT[lang].split("|")[13], "home")]
+        )
 
     texto, botones = await pantalla_base(
         session, user, action
     )
 
-    if action == "wallet":
+    if action == "wallet" and any(
+        k == "currency" for _, k in botones
+    ):
         botones = botones + [
-            (
-                "Solicitar saldo",
-                "vista:inicio"
-            )
+            ("DEMO", "vista:inicio")
         ]
 
     return texto, botones
-
-
-async def handle(session, update):
 
     cb = update.get("callback_query") or {}
 
@@ -2273,6 +2327,148 @@ async def handle(session, update):
     )
 
 
+# VARIANTES DEL CATÁLOGO
+def separar(nombre):
+    base, _, opcion = (nombre or "").partition(" | ")
+    return base.strip(), opcion.strip()
+
+
+async def familias(s, cat, lang):
+    grupos = {}
+    ultimo = 0
+
+    while True:
+        lote = await db(
+            s, "products",
+            category_id=f"eq.{cat}",
+            active="eq.true",
+            id=f"gt.{ultimo}",
+            select="id,name_es,name_en,name_pt",
+            order="id.asc",
+            limit="100"
+        )
+
+        if not lote:
+            break
+
+        for r in lote:
+            pid = str(r["id"])
+            base, variante = separar(r["name_es"])
+            nombre, opcion = separar(
+                r.get("name_" + lang)
+            )
+
+            clave = (
+                ("grupo", base.casefold())
+                if variante else ("id", pid)
+            )
+
+            titulo = (
+                nombre
+                if nombre and (opcion or not variante)
+                else base
+            )
+
+            grupo = grupos.setdefault(
+                clave, [titulo, []]
+            )
+
+            grupo[1].append(
+                (opcion or variante or titulo, pid)
+            )
+
+        ultimo = int(lote[-1]["id"])
+
+        if len(lote) < 100:
+            break
+
+    return list(grupos.values())
+
+
+async def lista_familias(s, cat, page, lang):
+    t = TEXT[lang].split("|")
+
+    activa = await db(
+        s, "categories",
+        id=f"eq.{cat}",
+        active="eq.true",
+        select="id"
+    )
+
+    grupos = await familias(
+        s, cat, lang
+    ) if activa else []
+
+    page = min(page, max(0, (len(grupos)-1)//8))
+    botones = []
+
+    for titulo, opciones in grupos[page*8:page*8+8]:
+        extra = (
+            f" ({len(opciones)})"
+            if len(opciones) > 1 else ""
+        )
+
+        botones.append(
+            (titulo[:48]+extra, "item:"+opciones[0][1])
+        )
+
+    if page:
+        botones.append(
+            ("◀️ "+t[26], f"list:{cat}:{page-1}")
+        )
+
+    if len(grupos) > (page+1)*8:
+        botones.append(
+            (t[27]+" ▶️", f"list:{cat}:{page+1}")
+        )
+
+    botones += [
+        ("📚 "+t[21], "shop"),
+        ("🏠 "+t[13], "home")
+    ]
+
+    return t[0] if grupos else t[15], botones
+
+
+async def opciones_ficha(s, cat, pid, lang):
+    t = TEXT[lang].split("|")
+    grupos = await familias(s, cat, lang)
+
+    for i, (_, opciones) in enumerate(grupos):
+        ids = [k for _, k in opciones]
+
+        if pid not in ids:
+            continue
+
+        j = ids.index(pid)
+        botones = []
+
+        if len(ids) > 1:
+            inicio = (j//8)*8
+
+            for etiqueta, k in opciones[inicio:inicio+8]:
+                marca = "✅ " if k == pid else ""
+
+                botones.append(
+                    (marca+etiqueta[:48], "item:"+k)
+                )
+
+            if inicio:
+                botones.append(
+                    ("◀️ "+t[26], "item:"+ids[inicio-1])
+                )
+
+            if inicio+8 < len(ids):
+                botones.append(
+                    (t[27]+" ▶️", "item:"+ids[inicio+8])
+                )
+
+        return botones + [
+            ("⬅️ "+t[26], f"list:{cat}:{i//8}"),
+            ("🏠 "+t[13], "home")
+        ]
+
+    return [("📚 "+t[21], "shop")]
 if __name__ == '__main__':
     web.run_app(
         app,
