@@ -526,6 +526,7 @@ async def summary(s):
             for x in rows
         )
         for d in days
+    peak = max(1, max(nums))
     ]
 
     body += """
@@ -554,6 +555,7 @@ async def summary(s):
             f'{d:%d/%m}</div>'
         )
 
+    body += "</div></article>"
     body += "<h2>Últimos pedidos de prueba</h2>"
 
     body += "".join(
@@ -2587,6 +2589,7 @@ async def private(s, user, action, ref=None):
             return detail(pending), menu
 
 
+        flows[uid] = draft = dict(
             step="amount",
             until=v.clock() + 180
         )
