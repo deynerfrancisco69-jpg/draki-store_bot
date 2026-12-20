@@ -2188,18 +2188,7 @@ async def handle(session, update):
                 dec,
                 bancos[boton]
             )
-
-    elif boton == "vista:fin":
-
-        texto = (
-            "Tiempo acabado.\n"
-            "Tu saldo sigue igual."
-        )
-
-        opciones = [
-            ("💰 Mi saldo", "wallet")
-        ]
-        texto = (
+                texto = (
                 f"{bancos[boton]}\n"
                 "━━━━━━━━━━━━━━━━\n\n"
                 f"{ejemplos[boton]}\n"
@@ -2212,6 +2201,18 @@ async def handle(session, update):
                 "⚠️ No enviar comprobantes falsos."
             )
 
+
+    elif boton == "vista:fin":
+
+        texto = (
+            "Tiempo acabado.\n"
+            "Tu saldo sigue igual."
+        )
+
+        opciones = [
+            ("💰 Mi saldo", "wallet")
+        ]
+       
     elif uid in ensayos:
 
         fin, moneda, minimo, dec, banco = ensayos[uid]
