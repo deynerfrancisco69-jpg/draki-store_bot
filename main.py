@@ -1957,6 +1957,20 @@ async def handle(session, update):
     import re
 
     cb = update.get("callback_query") or {}
+        origen = cb.get("message") or message
+
+    emisor = (
+        cb or message
+    ).get("from", {}).get("id")
+
+    canal = origen.get("chat", {})
+
+    if (
+        not emisor
+        or canal.get("type") != "private"
+        or canal.get("id") != emisor
+    ):
+        return
 
     if (
         cb
@@ -2185,20 +2199,6 @@ async def screen(session, user, action):
     return texto, botones
 
     cb = update.get("callback_query") or {}
-        origen = cb.get("message") or message
-
-    emisor = (
-        cb or message
-    ).get("from", {}).get("id")
-
-    canal = origen.get("chat", {})
-
-    if (
-        not emisor
-        or canal.get("type") != "private"
-        or canal.get("id") != emisor
-    ):
-        return
 
     m = (
         cb.get("message")
