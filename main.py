@@ -1957,7 +1957,7 @@ async def handle(session, update):
     import re
 
     cb = update.get("callback_query") or {}
-        origen = cb.get("message") or message
+    origen = cb.get("message") or message
 
     emisor = (
         cb or message
