@@ -2188,7 +2188,7 @@ async def handle(session, update):
                 dec,
                 bancos[boton]
             )
-                texto = (
+            texto = (
                 f"{bancos[boton]}\n"
                 "━━━━━━━━━━━━━━━━\n\n"
                 f"{ejemplos[boton]}\n"
