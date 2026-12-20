@@ -1245,7 +1245,7 @@ async def screen(session, user, action):
 
                 visible_stock = "No disponible"
 
-              stock_labels = {
+        stock_labels = {
             "es": (
                 "Disponibles",
                 "Elige una variante",
@@ -1296,6 +1296,7 @@ async def screen(session, user, action):
             f"🚚 {delivery}{pie}",
             botones
         )
+    return await screen_v3(
         session,
         user,
         action
