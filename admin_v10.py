@@ -3757,14 +3757,6 @@ async def bank_save(
 
             b[key] = val
 
-        check(
-            re.fullmatch(
-                r"DEMO-[A-Za-z0-9_-]+",
-                b["account"]
-            ),
-            "La cuenta debe iniciar con DEMO-"
-        )
-
         code = b["currency"].upper()
 
         rate = (
