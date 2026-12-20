@@ -1114,6 +1114,27 @@ async def screen(session, user, action):
         ("🏠 " + t[13], "home")
     ]
 
+        if action in ("home", "wallet", "profile"):
+
+        info = await demo(
+            session,
+            uid,
+            "balance"
+        )
+
+        balance = "🧪 " + money(
+            info["balance"],
+            "USD",
+            target,
+            rates
+        )
+
+        total = money(
+            info["total"],
+            "USD",
+            target,
+            rates
+        )
     # MENÚ PRINCIPAL
 
     if action == "home":
@@ -2586,6 +2607,453 @@ async def opciones_ficha(s, cat, pid, lang):
         ]
 
     return [("📚 "+t[21], "shop")]
+
+
+# =====================================
+# DRAKI STORE - SISTEMA DE PRUEBAS
+# =====================================
+
+from admin_products import api as demo_api
+
+
+async def demo(s, uid, op, **data):
+
+    if op in ("yes", "no", "queue") and uid != ADMIN:
+        return {"error": "Solo administrador."}
+
+    return await demo_api(
+        s,
+        "rpc/demo_bot",
+        "POST",
+        {
+            "u": uid,
+            "op": op,
+            "a": data
+        }
+    )
+
+
+old_screen = screen
+old_handle = handle
+
+
+async def screen(s, user, action):
+
+    text, buttons = await old_screen(
+        s,
+        user,
+        action
+    )
+
+    # MI SALDO
+
+    if action == "wallet" and any(
+        k == "currency" for _, k in buttons
+    ):
+
+        buttons = [
+            ("➕ Solicitar saldo", "pr:help"),
+            ("📦 Pedidos", "pr:list"),
+            ("💱 Moneda", "currency"),
+            ("🏠 Inicio", "home")
+        ]
+
+    # PRODUCTOS
+
+    if action.startswith("item:") and "🚚" in text:
+
+        buttons = [
+            (t, k)
+            for t, k in buttons
+            if not k.startswith("lab:")
+        ]
+
+        buttons.insert(
+            0,
+            (
+                "🛒 Comprar ",
+                "pr:quote:" + action[5:]
+            )
+        )
+
+    # ADMINISTRADOR
+
+    if action == "home" and user["id"] == ADMIN:
+
+        buttons = [
+            ("🧪 Pendientes", "pr:queue")
+        ] + buttons
+
+    return text, [
+        (
+            "📦 Pedidos"
+            if k == "history" else t,
+            k
+        )
+        for t, k in buttons
+    ]
+
+
+async def handle(s, update):
+
+    cb = update.get("callback_query") or {}
+
+    m = (
+        cb.get("message")
+        or update.get("message")
+        or {}
+    )
+
+    uid = (cb or m).get("from", {}).get("id")
+
+    chat = m.get("chat", {})
+
+    key = cb.get("data", "")
+
+    raw = (
+        ""
+        if cb
+        else m.get("text", "").strip()
+    )
+
+    cmd, _, arg = raw.partition(" ")
+
+    commands = {
+        "/recargar": "top",
+        "/pedidos": "list",
+        "/pendientes": "queue",
+        "/saldo": "balance"
+    }
+
+    if key.startswith("pr:"):
+
+        op, _, arg = key[3:].partition(":")
+
+    elif key in ("history", "vista:inicio") or key.startswith("mov:"):
+
+        op = (
+            "help"
+            if key == "vista:inicio"
+            else "list"
+        )
+
+    elif cmd in commands:
+
+        op = commands[cmd]
+
+    else:
+
+        return await old_handle(s, update)
+
+    if (
+        not uid
+        or chat.get("type") != "private"
+        or chat.get("id") != uid
+    ):
+        return
+
+    if cb:
+
+        await tg(
+            s,
+            "answerCallbackQuery",
+            callback_query_id=cb["id"]
+        )
+
+    async def send(text, buttons=None, dest=uid):
+
+        try:
+
+            await tg(
+                s,
+                "sendMessage",
+                chat_id=dest,
+                text=(
+                    "🧪prueba sin dinero real\n\n"
+                    + text
+                ),
+                reply_markup=keyboard(
+                    (buttons or [])
+                    + [("🏠 Inicio", "home")]
+                )
+            )
+
+        except RuntimeError:
+
+            print(
+                "Aviso pendiente. Revisar historial.",
+                flush=True
+            )
+
+    # HISTORIAL Y ADMINISTRACIÓN
+
+    if op in ("list", "queue"):
+
+        r = await demo(s, uid, op)
+
+        if "error" in r:
+            return await send(r["error"])
+
+        lines = []
+        buttons = []
+
+        for row in r.get("rows") or []:
+
+            i = row["id"]
+
+            who = (
+                f" · Usuario {row['uid']}"
+                if op == "queue"
+                else ""
+            )
+
+            lines.append(
+                f"📦 #{i} {row['title'][:70]}\n"
+                f"💰 {row['label']}\n"
+                f"📌 {row['state']}{who}\n"
+            )
+
+            if op == "queue":
+
+                ok, no = (
+                    ("Completar", "Cancelar")
+                    if row["pid"]
+                    else ("Aprobar", "Rechazar")
+                )
+
+                buttons += [
+                    (
+                        f"✅ {ok} #{i}",
+                        f"pr:yes:{i}"
+                    ),
+                    (
+                        f"❌ {no} #{i}",
+                        f"pr:no:{i}"
+                    )
+                ]
+
+        return await send(
+            "\n".join(lines)
+            or "📭 Sin movimientos.",
+            buttons
+        )
+
+    # CONFIRMACIONES
+
+    if op in ("buy", "yes", "no") and arg.isdigit():
+
+        r = await demo(
+            s,
+            uid,
+            op,
+            id=int(arg)
+        )
+
+    elif op in (
+        "balance",
+        "help",
+        "top",
+        "quote"
+    ):
+
+        rows = await db(
+            s,
+            "profiles",
+            telegram_id=f"eq.{uid}",
+            limit="1"
+        )
+
+        if not rows:
+            return await send(
+                "Primero usá /start."
+            )
+
+        rates = await get_rates(s)
+
+        cur = (
+            rows[0].get("display_currency")
+            or "USD"
+        )
+
+        if not rates.get(cur, {}).get("active"):
+            cur = "USD"
+
+        # CONSULTAR SALDO
+
+        if op == "balance":
+
+            b = await demo(s, uid, "balance")
+
+            return await send(
+                "💰 Saldo disponible: "
+                + money(
+                    b["balance"],
+                    "USD",
+                    cur,
+                    rates
+                )
+            )
+
+        data = {
+            "ref": str(update["update_id"])
+        }
+
+        # CONSULTAR PRODUCTO
+
+        if op == "quote" and arg.isdigit():
+
+            products = await db(
+                s,
+                "products",
+                id="eq." + arg,
+                limit="1"
+            )
+
+            if not products:
+                return await send(
+                    "Producto no disponible."
+                )
+
+            x = products[0]
+
+            amount = D(str(x["price"]))
+            source = x["currency"]
+
+            data.update(
+                pid=int(arg),
+                price=str(amount),
+                code=source
+            )
+
+        # SOLICITUD DE SALDO
+
+        elif op == "top" and re.fullmatch(
+            r"[0-9]{1,9}([.,][0-9]{1,8})?",
+            arg.strip()
+        ):
+
+            amount = D(
+                arg.strip().replace(",", ".")
+            )
+
+            source = cur
+
+            if (
+                -amount.as_tuple().exponent
+                > rates[cur]["decimals"]
+            ):
+
+                return await send(
+                    "Demasiados decimales."
+                )
+
+        else:
+
+            return await send(
+                "➕ SOLICITAR SALDO\n\n"
+                f"💱 Moneda: {cur}\n\n"
+                "Escribí el importe que deseás "
+                "solicitar utilizando este comando.\n\n"
+                "/recargar 100\n\n"
+                f"Solicitarías 100 {cur} ficticios.\n"
+                "El administrador deberá aprobarlo."
+            )
+
+        # CONVERSIÓN DE MONEDAS
+
+        rate = D(
+            str(
+                rates.get(
+                    source, {}
+                ).get("manual_rate") or 0
+            )
+        )
+
+        if rate <= 0 or amount <= 0:
+
+            return await send(
+                "Revisá el monto o la tasa."
+            )
+
+        usd = (
+            amount
+            * D(str(rates["USD"]["manual_rate"]))
+            / rate
+        )
+
+        r = await demo(
+            s,
+            uid,
+            op,
+            usd=str(usd),
+            label=money(
+                amount,
+                source,
+                cur,
+                rates
+            ),
+            **data
+        )
+
+    else:
+
+        return await send(
+            "Opción inválida."
+        )
+
+    if "error" in r:
+
+        return await send(
+            "❌ " + r["error"]
+        )
+
+    i = r["id"]
+
+    msg = (
+        f"🆔 Operación #{i}\n"
+        f"📦 {r['title'][:100]}\n"
+        f"💰 {r['label']}\n"
+        f"📌 Estado: {r['state']}"
+    )
+
+    # CONFIRMAR COMPRA
+
+    if op == "quote":
+
+        return await send(
+            msg
+            + "\n\n⏳ Vence en 10 minutos.",
+            [
+                (
+                    "✅ Confirmar compra",
+                    f"pr:buy:{i}"
+                )
+            ]
+        )
+
+    # NOTIFICACIONES
+
+    if op in ("top", "buy"):
+
+        await send(
+            msg + f"\n👤 Usuario: {uid}",
+            [("⚙️ Gestionar", "pr:queue")],
+            ADMIN
+        )
+
+    elif r["uid"] != uid:
+
+        await send(
+            msg,
+            dest=r["uid"]
+        )
+
+    await send(
+        msg,
+        [
+            ("📦 Movimientos", "pr:list")
+        ]
+    )
 if __name__ == '__main__':
     web.run_app(
         app,
