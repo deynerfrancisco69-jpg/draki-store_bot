@@ -656,6 +656,9 @@ async def store(s):
         '</a>'
         '</article>'
     )
+
+    return (
+        lab + demo + "<article>"
         + form(S, 1, body)
         + "</article>"
     )
