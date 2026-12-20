@@ -2694,7 +2694,8 @@ async def screen(s, user, action):
     if action in ("home", "admin") and user["id"] == ADMIN:
 
         buttons = [
-            ("🧪 Pendientes", "pr:queue")
+            ("🧪 Pendientes", "pr:queue"),
+            ("🏦 Métodos", "pr:methods")
         ] + buttons
 
     return text, [
@@ -2761,6 +2762,59 @@ async def handle(s, update):
         if not key.startswith("lab:ok:"):
             w.flows.pop(uid, None)
 
+        # MÉTODOS DE RECARGA
+
+    if (
+        key == "pr:methods"
+        or cmd in (
+            "/metodos",
+            "/aviso",
+            "/banco",
+            "/pausar",
+            "/activar",
+            "/eliminar"
+        )
+    ):
+
+        if cb:
+
+            await tg(
+                s,
+                "answerCallbackQuery",
+                callback_query_id=cb["id"]
+            )
+
+        if uid != ADMIN:
+
+            return await w.notify(
+                s,
+                uid,
+                "Solo administrador."
+            )
+
+        try:
+
+            return await w.bank_admin(
+                s,
+                cmd,
+                arg
+            )
+
+        except ValueError as err:
+
+            return await w.notify(
+                s,
+                uid,
+                str(err)
+            )
+
+        except RuntimeError:
+
+            return await w.notify(
+                s,
+                uid,
+                "Revisá /metodos antes de repetir el cambio."
+            )
     # HISTORIAL ADMINISTRATIVO
 
     if key.startswith("u:history:") and uid == ADMIN:
@@ -3133,9 +3187,10 @@ async def handle(s, update):
             w.check(
                 key.startswith(
                     (
-                        "lab:item:",
+                         "lab:item:",
                         "lab:history",
                         "lab:ok:",
+                        "lab:bank:",
                         "lab:set:"
                     )
                 )
