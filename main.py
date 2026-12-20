@@ -1122,7 +1122,7 @@ async def screen(session, user, action):
             "balance"
         )
 
-        balance = "🧪 " + money(
+        balance = money(
             info["balance"],
             "USD",
             target,
