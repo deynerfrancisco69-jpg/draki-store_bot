@@ -563,16 +563,18 @@ async def handle(session, update):
         return
 
     if cb:
-        try:
-            await tg(
-                session,
-                'answerCallbackQuery',
-                callback_query_id=cb['id']
-            )
-        except RuntimeError:
-            pass
+        if user["id"] == ADMIN:
+            try:
+                await tg(
+                    session,
+                    'answerCallbackQuery',
+                    callback_query_id=cb['id']
+                )
 
-        action = cb.get('data', 'home')
+            except RuntimeError:
+                pass
+
+        action = cb.get('data') or 'home'
 
     else:
         command = (
@@ -601,12 +603,27 @@ async def handle(session, update):
     if cb:
         data['message_id'] = msg['message_id']
 
-    await tg(
-        session,
-        'editMessageText' if cb else 'sendMessage',
-        **data
-    )
+    try:
+        await tg(
+            session,
+            'editMessageText' if cb else 'sendMessage',
+            **data
+        )
 
+    except RuntimeError as exc:
+        if (
+            not cb
+            or str(exc) != "editMessageText HTTP 400"
+        ):
+            raise
+
+        data.pop("message_id", None)
+
+        await tg(
+            session,
+            "sendMessage",
+            **data
+        )
 # SEGURIDAD DEL WEBHOOK
 
 seen = deque(maxlen=1024)
@@ -819,9 +836,18 @@ async def handle(session, update):
 
     uid = user["id"]
 
-    # VERIFICAR ACCESO
-
     if uid != ADMIN:
+
+        if cb:
+            try:
+                await tg(
+                    session,
+                    "answerCallbackQuery",
+                    callback_query_id=cb["id"]
+                )
+
+            except RuntimeError:
+                pass
 
         blocked_message = await check_access(
             session,
@@ -829,27 +855,12 @@ async def handle(session, update):
         )
 
         if blocked_message:
-
-            if cb:
-                try:
-                    await tg(
-                        session,
-                        "answerCallbackQuery",
-                        callback_query_id=cb["id"],
-                        text=blocked_message,
-                        show_alert=True
-                    )
-
-                except RuntimeError:
-                    pass
-
-            else:
-                await tg(
-                    session,
-                    "sendMessage",
-                    chat_id=uid,
-                    text=blocked_message
-                )
+            await tg(
+                session,
+                "sendMessage",
+                chat_id=uid,
+                text=blocked_message
+            )
 
             return
 
@@ -857,7 +868,6 @@ async def handle(session, update):
             session,
             update
         )
-
     # ADMINISTRADOR
 
     result = None
@@ -1034,7 +1044,13 @@ async def screen(session, user, action):
         )
 
     if action.startswith("fx:page:"):
-        page = int(action.split(":")[2])
+        raw_page = action.split(":")[2]
+
+        page = (
+            int(raw_page)
+            if raw_page.isdecimal()
+            else 0
+        )
 
         return await customer_currency(
             session,
@@ -1229,51 +1245,51 @@ async def screen(session, user, action):
             else t[19]
         )
 
-        visible_stock = product["stock"]
+        try:
+            _, datos = await admin_web.read(session)
 
-        if uid == ADMIN:
+            stock = admin_web.available(
+                datos,
+                action[5:],
+                product
+            )
 
-            try:
+        except (
+            RuntimeError,
+            TypeError,
+            ValueError,
+            KeyError,
+            AttributeError
+        ):
+            stock = None
 
-                _, data = await admin_web.read(session)
-
-                visible_stock = admin_web.available(
-                    data, action[5:], product
-                )
-
-            except RuntimeError:
-
-                visible_stock = "No disponible"
-
-        stock_labels = {
+        etiqueta, elegir, error, agotado = {
             "es": (
                 "Disponibles",
                 "Elige una variante",
-                "No disponible"
+                "No disponible",
+                "Agotado"
             ),
             "en": (
                 "Available",
                 "Choose a variant",
-                "Unavailable"
+                "Unavailable",
+                "Sold out"
             ),
             "pt": (
                 "Disponíveis",
                 "Escolha uma variante",
-                "Indisponível"
+                "Indisponível",
+                "Esgotado"
             )
-        }
+        }[lang]
 
-        etiqueta, elegir, sin_dato = stock_labels[lang]
+        visible_stock = (
+            error if stock is None else stock
+        )
 
-        if uid != ADMIN:
-            etiqueta = {
-                "es": "Stock base",
-                "en": "Base stock",
-                "pt": "Estoque base"
-            }[lang]
-
-        if visible_stock == "No disponible":
-            visible_stock = sin_dato
+        if stock == 0:
+            visible_stock = "0 · " + agotado
 
         botones = await opciones_ficha(
             session,
@@ -1285,7 +1301,9 @@ async def screen(session, user, action):
         if len(botones) == 1:
             return t[15], botones
 
-        pie = "\n\n"+elegir if len(botones)>2 else ""
+        name = nombre_local(product, lang)
+
+        pie = "\n\n" + elegir if len(botones) > 2 else ""
 
         return (
             f"🛍️ {name[:100]}\n"
@@ -2074,7 +2092,7 @@ async def screen(session, user, action):
     if user["id"] != ADMIN and (
         action == "admin"
         or action.startswith((
-            "a:", "s:", "lab:", "api:",
+            "a:", "s:", "lab:", "api:", "demo:",
             "p:", "u:", "c:"
         ))
     ):
@@ -2101,20 +2119,86 @@ async def screen(session, user, action):
             [("🏠 " + TEXT[lang].split("|")[13], "home")]
         )
 
-    texto, botones = await pantalla_base(
-        session, user, action
-    )
+    try:
+        texto, botones = await pantalla_base(
+            session, user, action
+        )
+
+    except RuntimeError:
+        if not action.startswith(
+            ("item:", "list:")
+        ) and action != "shop":
+            raise
+
+        print(
+            "Draki Store · Error de catálogo",
+            flush=True
+        )
+
+        try:
+            filas = await db(
+                session,
+                "profiles",
+                telegram_id=f"eq.{user['id']}",
+                select="language",
+                limit="1"
+            )
+
+            lang = (
+                filas[0].get("language")
+                if filas else "es"
+            )
+
+        except RuntimeError:
+            lang = "es"
+
+        if lang not in LANG:
+            lang = "es"
+
+        msg, retry = {
+            "es": (
+                "No se pudo cargar la pantalla.",
+                "Reintentar"
+            ),
+            "en": (
+                "Could not load this screen.",
+                "Try again"
+            ),
+            "pt": (
+                "Não foi possível carregar a tela.",
+                "Tentar novamente"
+            )
+        }[lang]
+
+        return msg, [
+            ("🔄 " + retry, action),
+            ("🏠 " + TEXT[lang].split("|")[13], "home")
+        ]
 
     if action == "wallet" and any(
         k == "currency" for _, k in botones
     ):
         botones = botones + [
-            ("DEMO", "vista:inicio")
+            ("Solicitar Saldo", "vista:inicio")
         ]
 
     return texto, botones
 
     cb = update.get("callback_query") or {}
+        origen = cb.get("message") or message
+
+    emisor = (
+        cb or message
+    ).get("from", {}).get("id")
+
+    canal = origen.get("chat", {})
+
+    if (
+        not emisor
+        or canal.get("type") != "private"
+        or canal.get("id") != emisor
+    ):
+        return
 
     m = (
         cb.get("message")
@@ -2333,6 +2417,40 @@ def separar(nombre):
     base, _, opcion = (nombre or "").partition(" | ")
     return base.strip(), opcion.strip()
 
+def nombre_local(row, lang):
+    base, opcion = separar(row.get("name_es"))
+
+    titulo, local = separar(
+        row.get("name_" + lang)
+    )
+
+    if not opcion:
+        return row.get("name_" + lang) or base
+
+    if not local:
+        titulo, local = base, opcion
+
+    import re
+
+    meses = re.fullmatch(
+        r"([0-9]+)\s+(mes|meses|mês|month|months)",
+        local,
+        re.I
+    )
+
+    if meses:
+        n = meses[1]
+
+        palabras = {
+            "es": ("mes", "meses"),
+            "en": ("month", "months"),
+            "pt": ("mês", "meses")
+        }
+
+        local = n + " " + palabras[lang][n != "1"]
+
+    return (titulo or base) + " | " + local
+
 
 async def familias(s, cat, lang):
     grupos = {}
@@ -2355,9 +2473,7 @@ async def familias(s, cat, lang):
         for r in lote:
             pid = str(r["id"])
             base, variante = separar(r["name_es"])
-            nombre, opcion = separar(
-                r.get("name_" + lang)
-            )
+            nombre, opcion = separar(nombre_local(r, lang))
 
             clave = (
                 ("grupo", base.casefold())
