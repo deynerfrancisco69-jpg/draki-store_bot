@@ -2691,6 +2691,12 @@ async def screen(s, user, action):
 
     # ADMINISTRADOR
 
+    if action == "home":
+
+        buttons = buttons + [
+            ("🔒 Privacidad", "priv:show")
+        ]
+    
     if action in ("home", "admin") and user["id"] == ADMIN:
 
         buttons = [
@@ -2743,8 +2749,69 @@ async def handle(s, update):
 
     key = cb.get("data", "")
 
-    f = w.flows.get(uid, {})
+    if cmd == "priv:yes":
+        cmd = "/borrar"
 
+    if key in (
+        "priv:show",
+        "priv:ask",
+        "priv:yes"
+    ):
+
+        await tg(
+            s,
+            "answerCallbackQuery",
+            callback_query_id=cb["id"]
+        )
+
+        cmd = {
+            "priv:show": "/privacy",
+            "priv:ask": "/borrar",
+            "priv:yes": "priv:yes"
+        }[key]
+
+    if cmd in (
+        "/privacy",
+        "/privacidad",
+        "/borrar",
+        "priv:yes",
+        "/borrados",
+        "/envios",
+        "/reintentar",
+        "/recibido",
+        "/habilitar"
+    ):
+
+        w.flows.pop(uid, None)
+
+        try:
+
+            return await w.ayuda(
+                s,
+                uid,
+                cmd,
+                arg
+            )
+
+        except ValueError as err:
+
+            return await w.notify(
+                s,
+                uid,
+                str(err)
+            )
+
+        except RuntimeError:
+
+            return await w.notify(
+                s,
+                uid,
+                "No pude verificar el resultado. "
+                "Revisá antes de repetir."
+            )
+    
+    f = w.flows.get(uid, {})
+    
     if (
         not key
         and not cmd.startswith("/")
