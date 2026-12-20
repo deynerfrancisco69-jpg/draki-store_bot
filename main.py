@@ -2111,8 +2111,8 @@ async def handle(session, update):
     ]
 
     bancos = {
-        "vista:a": "🏦 Banco draki",
-        "vista:b": "🏦 banco store"
+        "vista:a": "🏦 Transferencia MXN",
+        "vista:b": "🏦 Binance"
     }
 
     ejemplos = {
