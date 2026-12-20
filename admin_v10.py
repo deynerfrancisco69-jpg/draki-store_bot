@@ -3609,9 +3609,10 @@ async def resolve(s, key, op, message=""):
         else {"reason": note}
     )
 
-    await rpc2(
-        if op == "deliver":
+    if op == "deliver":
         meta["envio"] = "Pendiente de envío"
+
+    await rpc2(
         s,
         ADMIN_ID,
         "yes" if ok else "no",
