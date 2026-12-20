@@ -1114,7 +1114,7 @@ async def screen(session, user, action):
         ("🏠 " + t[13], "home")
     ]
 
-        if action in ("home", "wallet", "profile"):
+    if action in ("home", "wallet", "profile"):
 
         info = await demo(
             session,
