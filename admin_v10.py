@@ -2887,6 +2887,14 @@ async def private(s, user, action, ref=None):
 
     flows.pop(uid, None)
 
+    if not manual:
+
+        return (
+            f"📦 {x['id']} · {x['status']}"
+            f"\n💰 Saldo: {balance-cost} {code}"
+            f"\n📦 Stock: {stock-n}"
+        ), menu
+
     return (
         detail(x)
         + f"\n💰 Saldo: {balance-cost} {code}"
@@ -3068,6 +3076,16 @@ async def panel(s, form, n):
             + "</pre>"
         )
 
+        if x.get("envio") in (
+            "Pendiente de envío",
+            "Error de envío"
+        ):
+
+            html += btn(
+                "🔄 Reintentar envío",
+                "retry"
+            )
+
         if x.get("fid"):
             html += btn(
                 "📎 Ver comprobante",
@@ -3146,6 +3164,12 @@ async def panel(s, form, n):
 
 
 async def decide(s, key, op, message=""):
+
+    if key.startswith("D") and op == "retry":
+
+        await enviar_pedido(s, key)
+
+        return
 
     if key.startswith("D"):
 
@@ -3382,6 +3406,9 @@ async def records(s, uid=0):
             name=row["title"]
         )
 
+        if row["pid"] and x.get("envio"):
+            x["status"] = x["envio"]
+
         x.setdefault(
             "date",
             row["created"][:16]
@@ -3475,7 +3502,9 @@ async def register(s, x, ref, rates, rev, p=None):
         )
 
         if x["kind"] == "automatic":
-
+        
+            x["envio"] = "Pendiente de envío"
+            
             x["codes"] = (
                 x["delivery"].splitlines()
                 if x.get("unique_mode")
@@ -3501,6 +3530,12 @@ async def register(s, x, ref, rates, rev, p=None):
     )
 
     x["id"] = "D" + str(r["id"])
+    if p and x.get("envio"):
+
+        x["status"] = await enviar_pedido(
+            s,
+            x["id"]
+        )
 
     await notify(
         s,
@@ -3575,6 +3610,8 @@ async def resolve(s, key, op, message=""):
     )
 
     await rpc2(
+        if op == "deliver":
+        meta["envio"] = "Pendiente de envío"
         s,
         ADMIN_ID,
         "yes" if ok else "no",
@@ -3591,12 +3628,20 @@ async def resolve(s, key, op, message=""):
         "refund": "Cancelado"
     }[op]
 
-    await notify(
-        s,
-        x["uid"],
-        detail(x)
-    )
+    if op == "deliver":
 
+        x["status"] = await enviar_pedido(
+            s,
+            key
+        )
+
+    else:
+
+        await notify(
+            s,
+            x["uid"],
+            detail(x)
+        )
     if x["uid"] != ADMIN_ID:
 
         await notify(
@@ -4111,4 +4156,260 @@ def bank_menu(d, a, uid, rates):
         + "\n\nTambién podés enviar primero "
         + "el monto y después el archivo.",
         back
+    )
+
+# ==========================================
+# DRAKI STORE - ENTREGAS Y PRIVACIDAD
+# ==========================================
+
+PRIVADO = (
+    "🔒 PRIVACIDAD · DRAKI STORE\n\n"
+    "Recopilamos tu ID, nombre, usuario e idioma "
+    "de Telegram para gestionar tu cuenta.\n\n"
+    "Guardamos tu moneda, movimientos, pedidos, "
+    "respuestas, entregas y referencias a "
+    "comprobantes en XXXXXXXX.\n\n"
+    "Telegram procesa los mensajes y archivos. "
+    "El bot funciona en XXXXXX.\n\n"
+    "La administración puede consultar estos "
+    "datos para atender tus solicitudes.\n\n"
+    "No compartas contraseñas, documentos reales "
+    "ni información bancaria sensible.\n\n"
+    "Podés solicitar acceso o corrección de tus "
+    "datos mediante Soporte y solicitar su "
+    "eliminación mediante /borrar.\n\n"
+    "La administración revisará tu solicitud "
+    "y eliminará los datos innecesarios, salvo "
+    "obligaciones de conservación.\n\n"
+    "Esto no elimina automáticamente tu chat "
+    "de Telegram."
+)
+
+
+async def control(s, i, accion, marca=""):
+
+    r = await api(
+        s,
+        "rpc/draki_control",
+        "POST",
+        dict(
+            p_id=i,
+            accion=accion,
+            marca=marca
+        )
+    )
+
+    check(
+        "error" not in r,
+        r.get("error", "Error")
+    )
+
+    return r
+
+
+async def enviar_pedido(s, k):
+
+    import secrets
+
+    check(
+        re.fullmatch(r"D[0-9]+", k),
+        "ID de pedido inválido."
+    )
+
+    i = int(k[1:])
+
+    marca = secrets.token_hex(12)
+
+    r = await control(
+        s,
+        i,
+        "tomar",
+        marca
+    )
+
+    estado = "Revisar envío"
+
+    try:
+
+        msg = await send(
+            s,
+            "sendMessage",
+            chat_id=r["uid"],
+            text=(
+                f"📦 Entrega #{k}\n\n"
+                + r["texto"]
+            )
+        )
+
+        if (
+            msg.get("ok")
+            and (msg.get("result") or {}).get(
+                "message_id"
+            )
+        ):
+            estado = "Entregado"
+
+    except RuntimeError as err:
+
+        if re.fullmatch(
+            r"sendMessage HTTP (400|403|429)",
+            str(err)
+        ):
+            estado = "Error de envío"
+
+    try:
+
+        await control(
+            s,
+            i,
+            estado,
+            marca
+        )
+
+    except (RuntimeError, ValueError):
+
+        estado = "Revisar envío"
+
+    if estado != "Entregado":
+
+        await notify(
+            s,
+            ADMIN_ID,
+            f"⚠️ {k} · {estado}\n"
+            "Consultá /envios."
+        )
+
+    return estado
+
+
+async def ayuda(s, uid, cmd, arg):
+
+    if cmd in ("/privacy", "/privacidad"):
+
+        return await notify(
+            s,
+            uid,
+            PRIVADO,
+            [
+                ("🎧 Soporte", "support"),
+                ("🗑 Solicitar eliminación", "priv:ask"),
+                ("🏠 Inicio", "home")
+            ]
+        )
+
+    if cmd == "/borrar":
+
+        return await notify(
+            s,
+            uid,
+            "🗑 ¿Deseás solicitar la eliminación "
+            "de tus datos?\n\n"
+            "La administración revisará tu solicitud.",
+            [
+                ("✅ Confirmar", "priv:yes"),
+                ("❌ Cancelar", "home")
+            ]
+        )
+
+    if cmd == "priv:yes":
+
+        r = await control(
+            s,
+            uid,
+            "privacidad"
+        )
+
+        if r["nuevo"]:
+
+            await notify(
+                s,
+                ADMIN_ID,
+                "🔒 NUEVA SOLICITUD DE ELIMINACIÓN\n\n"
+                f"🆔 Usuario: {uid}\n"
+                "📋 Consultar: /borrados"
+            )
+
+        return await notify(
+            s,
+            uid,
+            "✅ Solicitud registrada.\n\n"
+            "Está pendiente de revisión. "
+            "Tus datos todavía no fueron eliminados."
+        )
+
+    check(
+        uid == ADMIN_ID,
+        "Solo administrador."
+    )
+
+    if cmd == "/borrados":
+
+        ids = (
+            await control(s, 0, "solicitudes")
+        )["lista"] or []
+
+        return await notify(
+            s,
+            uid,
+            "🔒 SOLICITUDES DE ELIMINACIÓN\n\n"
+            + (
+                "\n".join(map(str, ids))
+                or "Sin solicitudes."
+            )
+        )
+
+    if cmd == "/envios":
+
+        rows = [
+            x["id"] + " · " + x["status"]
+            for x in await records(s)
+            if x.get("envio")
+            and x["envio"] != "Entregado"
+        ]
+
+        return await notify(
+            s,
+            uid,
+            "📦 ENTREGAS POR REVISAR\n\n"
+            + (
+                "\n".join(rows[:50])
+                or "✅ Sin incidencias."
+            )
+        )
+
+    k = arg.strip().upper()
+
+    check(
+        re.fullmatch(r"D[0-9]+", k),
+        "Ejemplo: /reintentar D12"
+    )
+
+    if cmd == "/reintentar":
+
+        estado = await enviar_pedido(s, k)
+
+    else:
+
+        accion = (
+            "confirmado"
+            if cmd == "/recibido"
+            else "reenviar"
+        )
+
+        await control(
+            s,
+            int(k[1:]),
+            accion
+        )
+
+        estado = (
+            "Confirmado"
+            if accion == "confirmado"
+            else "Habilitado para /reintentar " + k
+        )
+
+    await notify(
+        s,
+        uid,
+        f"📦 {k} · {estado}"
     )
