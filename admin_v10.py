@@ -647,93 +647,15 @@ async def store(s):
 
         body += "</details><br>"
 
-    methods = c.get("demo_methods") or []
-
-    fields = field(
-        "demo_note",
-        "Aviso personalizado",
-        c.get("demo_note"),
-        240,
-        True
-    )
-
-    for i in range(2):
-
-        m = methods[i] if i < len(methods) else {}
-        k = f"demo{i}_"
-
-        fields += f"<h3>Método {i + 1}</h3>"
-
-        fields += field(
-            k+"name",
-            "Nombre",
-            m.get("name"),
-            30
-        )
-
-        fields += field(
-            k+"logo",
-            "Logo de Cloudinary (opcional)",
-            m.get("logo"),
-            400
-        )
-
-        fields += field(
-            k+"ref",
-            "Referencia",
-            m.get("ref"),
-            40
-        )
-
-        fields += field(
-            k+"info",
-            "Instrucciones para recargar",
-            m.get("info"),
-            600,
-            True
-        )
-
-        fields += choose(
-            k+"on",
-            "Estado",
-            [
-                ("1", "Activo"),
-                ("0", "Inactivo")
-            ],
-            int(m.get("on", False))
-        )
-
-        fields += choose(
-            k+"pos",
-            "Posición",
-            [
-                (1, "Primero"),
-                (2, "Segundo")
-            ],
-            m.get("pos", i+1)
-        )
+    demo = await bank_html(s)
 
     lab = (
         '<article>'
         '<a href="?p=lab_requests">'
-        '💰 Solicitudes de saldo · Saldo'
+        '💰 Solicitudes de saldo'
         '</a>'
         '</article>'
     )
-    demo = box(
-        "Solicitar saldo",
-        "Dos métodos ",
-        form(
-            S,
-            1,
-            fields,
-            "Guardar métodos",
-            "demo"
-        )
-    )
-
-    return (
-        lab + demo + "<article>"
         + form(S, 1, body)
         + "</article>"
     )
@@ -1747,52 +1669,28 @@ async def change(req, s):
             "Solicitudes de saldo."
         )
 
-    if p == S and op == "demo":
+    if p == S and op.startswith("bank_"):
 
-        methods = []
+        action = op[5:]
 
-        for i in range(2):
-
-            k = f"demo{i}_"
-
-            logo = val(k+"logo", 400) or ""
-
-            check(
-                not logo or re.fullmatch(
-                    r"https://res\.cloudinary\.com/[\w-]+/image/upload/[\w./,-]+",
-                    logo
-                ),
-                "Usa un logo de Cloudinary válido."
-            )
-
-            pos = d.get(k+"pos")
-
-            check(
-                pos in ("1", "2"),
-                "Revisa la posición."
-            )
-
-            methods.append({
-                "name": val(k+"name", 30, True),
-                "logo": logo,
-                "ref": val(k+"ref", 40, True),
-                "info": val(k+"info", 600, True),
-                "on": d.get(k+"on") == "1",
-                "pos": int(pos)
-            })
-
-        check(
-            methods[0]["pos"] != methods[1]["pos"],
-            "Elige un método primero y el otro segundo."
+        value = (
+            [
+                d.get(k, "")
+                for k, _, _ in BF
+            ]
+            if action == "edit"
+            else d.get("note", "")
         )
 
-        await save(s, {
-            "demo_methods": methods,
-            "demo_note": val("demo_note", 240) or ""
-        })
+        await bank_save(
+            s,
+            action,
+            key,
+            value,
+            d.get("rev", "")
+        )
 
         return v.redirect(S)
-
     if p == S and op == "save":
 
         wa = re.sub(
@@ -2584,68 +2482,105 @@ async def private(s, user, action, ref=None):
 
     # SOLICITAR SALDO
 
-    if a == "lab:view":
+    if (
+        a == "lab:view"
+        or a.startswith(
+            ("lab:bank:", "lab:set:")
+        )
+    ):
 
         if pending:
             return detail(pending), menu
 
-
-        flows[uid] = draft = dict(
-            step="amount",
-            until=v.clock() + 180
+        return bank_menu(
+            d,
+            a,
+            uid,
+            rates
         )
 
-        return (
-            f"💰 {balance} {code}\n"
-            + tr(
-                "Escribe el importe.",
-                "Enter the amount.",
-                "Digite o valor."
-            )
-        ), back + menu
-
-    if (
-        a.startswith("lab:set:")
-        or (m and draft.get("step") == "amount")
+    if m and draft.get("step") in (
+        "bank",
+        "proof"
     ):
 
+        b = banks(d)["items"].get(
+            draft.get("bank")
+        )
+
+        check(
+            b
+            and b["on"]
+            and b == draft.get("method"),
+            "El método cambió. Volvé a /recargar."
+        )
+
+        code = b["currency"]
+
+        base["code"] = code
+
+        rate = rates.get(code, {})
+
+        check(
+            rate.get("active")
+            and rate.get("manual_rate"),
+            "Moneda no disponible."
+        )
+
+        file = bool(
+            m.get("photo")
+            or m.get("document")
+        )
+
         raw = (
-            a[8:] if not m else t
+            m.get("caption", "")
+            if file
+            else t
         ).strip().replace(",", ".")
 
-        check(
-            not pending,
-            "Ya hay una solicitud pendiente."
-        )
+        if raw or draft["step"] == "bank":
 
-        check(
-            re.fullmatch(
-                r"[0-9]{1,10}(\.[0-9]+)?",
-                raw
+            check(
+                re.fullmatch(
+                    r"[0-9]{1,10}(\.[0-9]+)?",
+                    raw
+                )
+                and len(
+                    raw.partition(".")[2]
+                ) <= int(rate["decimals"]),
+                "Escribí solo el monto. Ejemplo: 100"
             )
-            and len(raw.partition(".")[2])
-            <= int(rates[code]["decimals"])
-            and Decimal(raw) > 0,
-            "Importe inválido."
-        )
 
-        flows[uid] = draft = dict(
-            step="proof",
-            amount=raw,
-            code=code,
-            until=v.clock() + 300
-        )
-
-        return (
-            f"📎 {raw} {code}\n"
-            + tr(
-                "Adjunta foto o PDF.",
-                "Attach photo or PDF.",
-                "Envie foto ou PDF."
+            check(
+                Decimal(raw)
+                >= Decimal(b["minimum"]),
+                f"❌ Mínimo: {b['minimum']} "
+                f"{code}. Intentá otra vez."
             )
-            + "\nMáximo 5 MB."
-        ), back
 
+            if file and draft.get("amount"):
+
+                check(
+                    Decimal(raw)
+                    == Decimal(draft["amount"]),
+                    "El monto no coincide. Volvé a /recargar."
+                )
+
+            draft.update(
+                step="proof",
+                amount=raw,
+                code=code
+            )
+
+        if not file:
+
+            return (
+                WARNING
+                + f"\n📎 {raw} {code}\n"
+                + "Adjuntá la foto o PDF."
+                + "\nMáximo 5 MB.",
+                back
+            )
     # RECIBIR COMPROBANTE
 
     if m and draft.get("step") == "proof":
@@ -2690,6 +2625,12 @@ async def private(s, user, action, ref=None):
         x = dict(
             base,
             name="Solicitud",
+            method=b.copy(),
+            answers=(
+                WARNING
+                + "\n"
+                + bank_info(b)
+            ),
             amount=draft["amount"],
             status="Pendiente",
             fid=fid,
@@ -3684,4 +3625,495 @@ async def user_card(s, uid):
         f'<p>🧪 Saldo base {e(b["balance"])} USD</p>'
         f'<a href="?p=lab_requests&q={int(uid)}">'
         'Movimientos</a>'
+    )
+
+# =====================================
+# DRAKI STORE - MÉTODOS DE PRUEBA
+# =====================================
+
+WARNING = (
+    "🧪 no envies comprobantes falsos "
+    "ni datos personales."
+)
+
+BF = [
+    ("name", "Método", 32),
+    ("account", "Cuenta ficticia", 40),
+    ("holder", "Titular ficticio", 48),
+    ("ref", "Referencia", 35),
+    ("minimum", "Mínimo", 16),
+    ("currency", "Moneda", 6)
+]
+
+
+def banks(d):
+
+    return d.setdefault(
+        "demo_banks",
+        {
+            "note": (
+                "Seleccioná tu método de recarga."
+            ),
+
+            "items": {
+
+                "1": dict(
+                    name="🟡 Binance",
+                    account="DEMO-BIN",
+                    holder="Usuario Demo",
+                    ref="DEMO-B01",
+                    minimum="10",
+                    currency="MXN",
+                    on=True
+                ),
+
+                "2": dict(
+                    name="🏦 Transferencia SPEI",
+                    account="DEMO-SPEI",
+                    holder="Usuario Demo",
+                    ref="DEMO-S01",
+                    minimum="50",
+                    currency="MXN",
+                    on=True
+                )
+            }
+        }
+    )
+
+
+def bank_info(b):
+
+    return (
+        f"{b['name']}\n"
+        "━━━━━━━━━━━━━━━━\n\n"
+        f"💳 Cuenta: {b['account']}\n"
+        f"👤 Titular: {b['holder']}\n"
+        f"📝 Referencia: {b['ref']}\n"
+        f"💰 Mínimo: {b['minimum']} "
+        f"{b['currency']}"
+    )
+
+
+# GUARDAR MÉTODOS
+
+async def bank_save(
+    s,
+    op,
+    k,
+    value,
+    revision=None
+):
+
+    rev, d = await read(s)
+
+    check(
+        revision is None
+        or revision == str(rev),
+        "Actualizá el panel y volvé a intentar."
+    )
+
+    cfg = banks(d)
+
+    items = cfg["items"]
+
+    if op == "note":
+
+        check(
+            len(value) <= 400,
+            "Máximo 400 caracteres."
+        )
+
+        cfg["note"] = value
+
+    elif op == "edit":
+
+        check(
+            k == "0" or k in items,
+            "Método inexistente."
+        )
+
+        check(
+            len(value) == len(BF),
+            "Completá los seis campos separados por |."
+        )
+
+        b = {}
+
+        for (key, label, size), val in zip(
+            BF, value
+        ):
+
+            val = val.strip()
+
+            check(
+                0 < len(val) <= size
+                and "\n" not in val
+                and "|" not in val,
+                f"Revisá {label}. Máximo {size} caracteres."
+            )
+
+            b[key] = val
+
+        check(
+            re.fullmatch(
+                r"DEMO-[A-Za-z0-9_-]+",
+                b["account"]
+            ),
+            "La cuenta debe iniciar con DEMO-"
+        )
+
+        code = b["currency"].upper()
+
+        rate = (
+            await rates_fn(s)
+        ).get(code, {})
+
+        check(
+            rate.get("active")
+            and rate.get("manual_rate"),
+            "Activá la moneda y su tasa."
+        )
+
+        low = b["minimum"].replace(",", ".")
+
+        check(
+            re.fullmatch(
+                r"[0-9]{1,10}(\.[0-9]+)?",
+                low
+            )
+            and len(low.partition(".")[2])
+            <= int(rate["decimals"])
+            and Decimal(low) > 0,
+            "Mínimo inválido."
+        )
+
+        b.update(
+            minimum=low,
+            currency=code,
+            on=items.get(k, {}).get("on", True)
+        )
+
+        if k == "0":
+
+            k = str(
+                max(
+                    [int(i) for i in items]
+                    + [2, rev]
+                ) + 1
+            )
+
+        items[k] = b
+
+    else:
+
+        check(
+            k in items
+            and op in ("on", "off", "delete"),
+            "Método inválido."
+        )
+
+        if op == "delete":
+
+            check(
+                not items[k]["on"],
+                "Primero desactivalo."
+            )
+
+            del items[k]
+
+        else:
+
+            items[k]["on"] = op == "on"
+
+    await write(s, rev, d)
+
+
+# EDITOR WEB
+
+async def bank_html(s):
+
+    rev, d = await read(s)
+
+    cfg = banks(d)
+
+    def button(k, op, label, body=""):
+
+        return form(
+            S,
+            k,
+            (
+                f'<input type="hidden" '
+                f'name="rev" value="{rev}">'
+                + body
+            ),
+            label,
+            "bank_" + op
+        )
+
+    html = button(
+        "0",
+        "note",
+        "Guardar aviso",
+        field(
+            "note",
+            "Aviso personalizable",
+            cfg["note"],
+            400,
+            True
+        )
+    )
+
+    for k, b in (
+        list(cfg["items"].items())
+        + [("0", {})]
+    ):
+
+        fields = "".join(
+            field(
+                key,
+                label,
+                b.get(key, ""),
+                size
+            )
+            for key, label, size in BF
+        )
+
+        body = button(
+            k,
+            "edit",
+            "Guardar cambios"
+            if b else "Agregar método",
+            fields
+        )
+
+        if b:
+
+            if b["on"]:
+
+                body += button(
+                    k,
+                    "off",
+                    "Desactivar"
+                )
+
+            else:
+
+                body += button(
+                    k,
+                    "on",
+                    "Activar"
+                )
+
+                body += button(
+                    k,
+                    "delete",
+                    "Eliminar método inactivo"
+                )
+
+        html += box(
+            b.get("name", "➕ Agregar banco"),
+            (
+                "🟢 Activo"
+                if b.get("on")
+                else "🔴 Inactivo"
+            ) if b else "Cuenta DEMO-...",
+            body
+        )
+
+    return box(
+        "💰 Solicitar saldo",
+        WARNING,
+        html
+    )
+
+
+# ADMINISTRACIÓN DESDE TELEGRAM
+
+async def bank_admin(s, cmd, arg):
+
+    ops = {
+        "/activar": "on",
+        "/pausar": "off",
+        "/eliminar": "delete"
+    }
+
+    if cmd == "/aviso":
+
+        await bank_save(
+            s,
+            "note",
+            "0",
+            arg.strip()
+        )
+
+    elif cmd == "/banco":
+
+        k, *vals = arg.split("|")
+
+        await bank_save(
+            s,
+            "edit",
+            k.strip(),
+            vals
+        )
+
+    elif cmd in ops:
+
+        await bank_save(
+            s,
+            ops[cmd],
+            arg.strip(),
+            ""
+        )
+
+    cfg = banks((await read(s))[1])
+
+    helptext = (
+        "🏦 MÉTODOS DE RECARGA\n\n"
+        + WARNING
+        + "\n\n"
+        + cfg["note"]
+        + "\n\n/aviso Tu mensaje"
+        + "\n/banco 0 | Banco Demo | DEMO-ABC | Nombre Demo | REF | 20 | MXN"
+        + "\n\n0 agrega un método."
+        + "\nUsá el ID para editar."
+        + "\n/activar 1"
+        + "\n/pausar 1"
+        + "\n/eliminar 1"
+    )
+
+    await notify(
+        s,
+        ADMIN_ID,
+        helptext
+    )
+
+    for k, b in cfg["items"].items():
+
+        data = " | ".join(
+            b[key]
+            for key, _, _ in BF
+        )
+
+        await notify(
+            s,
+            ADMIN_ID,
+            (
+                "🟢 "
+                if b["on"]
+                else "🔴 "
+            )
+            + f"ID {k}\n/banco {k} | {data}"
+        )
+
+
+# IDENTIFICAR CAMBIOS EN MÉTODOS
+
+def bank_tag(b):
+
+    return sha256(
+        str(
+            [(k, b[k]) for k, _, _ in BF]
+        ).encode()
+    ).hexdigest()[:12]
+
+
+# MENÚ DEL CLIENTE
+
+def bank_menu(d, a, uid, rates):
+
+    cfg = banks(d)
+
+    items = cfg["items"]
+
+    back = [
+        ("⬅️ Métodos", "lab:view"),
+        ("❌ Cancelar", "lab:cancel")
+    ]
+
+    if not a.startswith("lab:bank:"):
+
+        keys = [
+            (
+                b["name"],
+                f"lab:bank:show:{k}:{bank_tag(b)}"
+            )
+            for k, b in items.items()
+            if b["on"]
+        ]
+
+        msg = (
+            cfg["note"]
+            if keys
+            else "Sin métodos activos."
+        )
+
+        return (
+            WARNING + "\n\n" + msg,
+            keys + [
+                ("⬅️ Mi saldo", "wallet")
+            ]
+        )
+
+    parts = a.split(":")
+
+    check(
+        len(parts) == 5,
+        "Volvé a elegir el método."
+    )
+
+    op, k, tag = parts[2:]
+
+    b = items.get(k)
+
+    check(
+        b
+        and b["on"]
+        and tag == bank_tag(b),
+        "Método actualizado. Usá /recargar."
+    )
+
+    check(
+        rates.get(
+            b["currency"], {}
+        ).get("active"),
+        "Moneda inactiva."
+    )
+
+    if op == "show":
+
+        return (
+            WARNING
+            + "\n\n"
+            + bank_info(b),
+            [
+                (
+                    "YA TRANSFERÍ",
+                    f"lab:bank:go:{k}:{tag}"
+                )
+            ] + back
+        )
+
+    check(
+        op == "go",
+        "Acción inválida."
+    )
+
+    flows[uid] = dict(
+        step="bank",
+        bank=k,
+        method=b.copy(),
+        until=v.clock() + 300
+    )
+
+    return (
+        WARNING
+        + f"\n\n{b['name']} · {b['currency']}\n"
+        + "📎 Adjuntá una foto o PDF."
+        + "\nMáximo 5 MB."
+        + "\n\n💰 Escribí únicamente el monto "
+        + "exacto en el pie del archivo."
+        + "\n\nTambién podés enviar primero "
+        + "el monto y después el archivo.",
+        back
     )
